@@ -1,12 +1,13 @@
 "use client";
 
-import { FlaskConical, Menu, X } from "lucide-react";
+import { ArrowUpRight, FlaskConical, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { navigation } from "@/content/site-copy";
 import { ThemeSelector } from "@/components/theme/theme-selector";
 import { portalEntry } from "@/content/portal";
+import { conference } from "@/content/competition";
 
 function BrandMark() {
   return (
@@ -19,13 +20,15 @@ function BrandMark() {
 }
 
 const portalRoutes = ["/portal", "/login", "/dashboard", "/submit", "/account", "/admin"];
+const ieeeLink = { url: conference.url };
 function portalSection(pathname: string) {
   return portalRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`));
 }
 
 function isCurrent(pathname: string, href: string) {
   if (href === portalEntry.href) return portalSection(pathname);
-  return !href.includes("#") && href !== "/" && pathname.startsWith(href);
+  if (href === "/") return pathname === "/";
+  return pathname.startsWith(href);
 }
 
 export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
@@ -51,14 +54,14 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
 
   const linkClass = (current: boolean) =>
     `inline-flex min-h-11 items-center rounded-control px-3 text-sm font-medium no-underline transition-colors ${
-      current ? "text-teal" : "text-cloud/85 hover:text-teal"
+      current ? "text-(--accent)" : "text-(--body) hover:text-(--accent)"
     }`;
 
   return (
-    <header className="tone-navy sticky top-0 z-50 border-b border-(--line) bg-navy/85 backdrop-blur-md">
+    <header className="tone-navy sticky top-0 z-50 border-b border-(--line) bg-(--page)/90 backdrop-blur-md">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-teal focus:px-4 focus:py-2 focus:font-semibold focus:text-navy"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-control focus:bg-(--action) focus:px-4 focus:py-2 focus:font-semibold focus:text-(--action-text)"
       >
         Skip to main content
       </a>
@@ -66,8 +69,8 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
         <Link href="/" className="flex items-center gap-3 no-underline">
           <BrandMark />
           <span className="leading-tight">
-            <span className="block text-sm font-semibold text-cloud">CDC 2026</span>{" "}
-            <span className="block text-xs text-fog">Student Competition</span>
+            <span className="block text-sm font-semibold text-(--strong)">CDC 2026</span>{" "}
+            <span className="block text-xs text-(--muted)">Student Competition</span>
           </span>
         </Link>
 
@@ -83,7 +86,7 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
                     aria-current={current ? "page" : undefined}
                     className={portal
                       ? `inline-flex min-h-11 items-center gap-2 rounded-control border border-dashed px-3 text-sm font-medium no-underline transition-colors ${
-                          portalSection(pathname) ? "border-teal text-teal" : "border-fog/50 text-cloud/85 hover:border-teal hover:text-teal"
+                          portalSection(pathname) ? "border-(--accent) text-(--accent)" : "border-(--muted) text-(--body) hover:border-(--accent) hover:text-(--accent)"
                         }`
                       : linkClass(current)}
                   >
@@ -97,11 +100,21 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
+          <a
+            href={ieeeLink.url}
+            target="_blank"
+            rel="noreferrer"
+            className="hidden min-h-11 items-center gap-1.5 rounded-control px-2 text-sm font-medium text-(--body) no-underline hover:text-(--accent) xl:inline-flex"
+          >
+            {conference.shortName}
+            <ArrowUpRight size={14} aria-hidden="true" />
+            <span className="sr-only">official website (opens in a new tab)</span>
+          </a>
           <ThemeSelector />
           <button
           ref={toggleRef}
           type="button"
-          className="inline-flex size-11 items-center justify-center rounded-control border border-(--line) text-cloud transition-colors hover:border-teal hover:text-teal lg:hidden"
+          className="inline-flex size-11 items-center justify-center rounded-control border border-(--line) text-(--strong) transition-colors hover:border-(--accent) hover:text-(--accent) lg:hidden"
           aria-expanded={open}
           aria-controls="mobile-menu"
           aria-label={open ? "Close menu" : "Open menu"}
@@ -113,7 +126,7 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
       </div>
 
       {open && (
-        <nav id="mobile-menu" aria-label="Mobile navigation" className="border-t border-(--line) bg-navy lg:hidden">
+        <nav id="mobile-menu" aria-label="Mobile navigation" className="border-t border-(--line) bg-(--page) lg:hidden">
           <ul className="container-page space-y-1 py-4">
             {links.map(({ label, href }) => {
               const current = isCurrent(pathname, href);
@@ -124,7 +137,7 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
                     aria-current={current ? "page" : undefined}
                     onClick={() => setOpen(false)}
                     className={`flex min-h-12 items-center rounded-control px-3 text-base font-medium no-underline ${
-                      current ? "bg-cloud/5 text-teal" : "text-cloud hover:bg-cloud/5"
+                      current ? "bg-(--surface-strong) text-(--accent)" : "text-(--strong) hover:bg-(--surface-strong)"
                     }`}
                   >
                     {label}
@@ -132,6 +145,13 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
                 </li>
               );
             })}
+            <li>
+              <a href={ieeeLink.url} target="_blank" rel="noreferrer" className="flex min-h-12 items-center gap-2 rounded-control px-3 text-base font-medium text-(--strong) no-underline hover:bg-(--surface-strong)">
+                {conference.shortName} official website
+                <ArrowUpRight size={16} aria-hidden="true" />
+                <span className="sr-only">(opens in a new tab)</span>
+              </a>
+            </li>
           </ul>
         </nav>
       )}

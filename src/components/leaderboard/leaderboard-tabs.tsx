@@ -60,7 +60,7 @@ export function LeaderboardTabs({ items }: { items: readonly TabItem[] }) {
               onClick={() => select(item.id)}
               onKeyDown={(event) => onKeyDown(event, index)}
               className={`min-h-11 min-w-0 flex-1 rounded-control px-1.5 text-sm font-semibold transition-colors sm:flex-none sm:px-7 ${
-                selected ? "bg-teal text-navy" : "text-cloud hover:text-teal"
+                selected ? "bg-(--action) text-(--action-text)" : "text-(--strong) hover:text-(--accent)"
               }`}
             >
               {item.title}

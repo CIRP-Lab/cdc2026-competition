@@ -45,7 +45,7 @@ test("content references and source markers cover the registry", () => {
   }
 
   assert.deepEqual([...markers].sort(), Object.keys(placeholders).sort());
-  const assetIds = [...gallery.map(({ assetId }) => assetId), ...tasks.map(({ mediaAssetId }) => mediaAssetId)];
+  const assetIds = gallery.map(({ assetId }) => assetId);
   for (const id of assetIds) {
     assert.equal(placeholderRegistry[id]?.kind, "image");
   }
@@ -55,7 +55,11 @@ test("content references and source markers cover the registry", () => {
     for (const id of task.resourceIds) assert.ok(resourceIds.has(id), `Unknown resource ${id}`);
   }
   assert.ok(resources.every((resource) => resource.availability === "public"));
-  assert.deepEqual(resources.map(({ id }) => id), ["official-competition", "technical-reference", "competition-contact"]);
+  assert.deepEqual(resources.map(({ id }) => id), ["official-competition", "official-conference", "technical-reference", "competition-contact"]);
+  for (const id of ["PH-GALLERY-001", "PH-GALLERY-002", "PH-ORGANIZER-LOGO-001"] as const) {
+    assert.equal(placeholders[id].status, "removed");
+    assert.equal(placeholders[id].currentValue, null);
+  }
   assert.equal(placeholders["PH-DATASET-001"].status, "removed");
   assert.equal(placeholders["PH-DATASET-001"].currentValue, null);
   assert.equal(placeholders["PH-SPECIFICATIONS-001"].status, "removed");

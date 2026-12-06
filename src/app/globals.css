@@ -204,6 +204,78 @@
     border-color: var(--accent);
     color: var(--accent);
   }
+
+  .btn:disabled {
+    @apply cursor-not-allowed opacity-55;
+  }
+
+  /* Form controls. The border meets 3:1 non-text contrast against the page in both appearances. */
+  .field {
+    @apply min-h-11 w-full rounded-control border px-3 py-2 text-base;
+    border-color: light-dark(rgb(10 35 48 / 0.55), rgb(248 250 252 / 0.4));
+    background: light-dark(#fff, var(--color-abyss));
+    color: var(--strong);
+  }
+
+  .field::placeholder {
+    color: var(--muted);
+  }
+
+  .field:disabled {
+    @apply cursor-not-allowed opacity-60;
+  }
+
+  .field[aria-invalid="true"] {
+    border-color: var(--error);
+  }
+
+  .field-label {
+    @apply block text-sm font-medium;
+    color: var(--strong);
+  }
+
+  .hint {
+    @apply text-[13px] leading-5;
+    color: var(--muted);
+  }
+
+  .notice {
+    @apply flex items-start gap-3 rounded-card border px-4 py-3 text-sm leading-6;
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--body);
+  }
+
+  .notice-success {
+    border-color: color-mix(in srgb, var(--success) 55%, transparent);
+    background: color-mix(in srgb, var(--success) 9%, transparent);
+  }
+
+  .notice-warning {
+    border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+    background: color-mix(in srgb, var(--warning) 9%, transparent);
+  }
+
+  .notice-error {
+    border-color: color-mix(in srgb, var(--error) 60%, transparent);
+    background: color-mix(in srgb, var(--error) 8%, transparent);
+  }
+
+  .notice > svg {
+    @apply mt-0.5 shrink-0;
+  }
+
+  .notice-success > svg {
+    color: var(--success);
+  }
+
+  .notice-warning > svg {
+    color: var(--warning);
+  }
+
+  .notice-error > svg {
+    color: var(--error);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

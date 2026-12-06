@@ -1,25 +1,17 @@
 import type { GalleryItem } from "../types/competition";
 
+/**
+ * The Phase 2.1B gallery review kept one licensed contextual photograph, shown on the Challenge page.
+ * The other two NOAA stills were repetitive and unrelated to the competition footage, so they were removed.
+ */
 export const gallery = [
   {
     id: "parrotfish-guam",
     title: "Parrotfish over a Guam reef",
     description: "A school of parrotfish swims above a coral reef in Guam.",
-    // PLACEHOLDER[PH-HERO-001]: Historical hero ID now used by the gallery and its homepage preview.
+    // PLACEHOLDER[PH-HERO-001]: Contextual photograph on the Challenge page. Replace with a cleared photograph if supplied.
     assetId: "PH-HERO-001",
   },
-  {
-    id: "reef-anthias",
-    title: "Anthias at Baker Island",
-    description: "Small reef fish gather above the coral along Baker Island’s south coast.",
-    // PLACEHOLDER[PH-GALLERY-001]: Replace the stock image and update this caption together.
-    assetId: "PH-GALLERY-001",
-  },
-  {
-    id: "atlantic-roughy",
-    title: "Atlantic roughy in deep water",
-    description: "A school of Atlantic roughy swims above a deep-water coral habitat.",
-    // PLACEHOLDER[PH-GALLERY-002]: Replace the stock image and update this caption together.
-    assetId: "PH-GALLERY-002",
-  },
+  // PLACEHOLDER[PH-GALLERY-001]: Retired. The Baker Island still was removed with the gallery.
+  // PLACEHOLDER[PH-GALLERY-002]: Retired. The Atlantic roughy still was removed with the gallery.
 ] as const satisfies readonly Pick<GalleryItem, "id" | "title" | "description" | "assetId">[];

@@ -8,7 +8,7 @@ export function SiteFooter({ competition }: { competition: CompetitionInformatio
     <footer className="tone-abyss border-t border-(--line) py-14">
       <div className="container-page grid gap-10 md:grid-cols-12">
         <div className="md:col-span-5">
-          <p className="text-lg font-semibold text-cloud">{competition.title}</p>
+          <p className="text-lg font-semibold text-(--strong)">{competition.title}</p>
           <p className="mt-1 text-sm text-(--muted)">{competition.subtitle}</p>
           <p className="mt-4 max-w-sm text-sm leading-6 text-(--muted)">
             {competition.conference} · {competition.location}. Official competition information is published on the
@@ -19,9 +19,9 @@ export function SiteFooter({ competition }: { competition: CompetitionInformatio
         <nav aria-label="Footer" className="md:col-span-3">
           <p className="eyebrow">Explore</p>
           <ul className="mt-4 space-y-1">
-            {navigation.map(({ label, href }) => (
+            {[...navigation, { label: "Portal", href: "/portal" }].map(({ label, href }) => (
               <li key={href}>
-                <Link href={href} className="inline-flex min-h-9 items-center text-sm text-cloud/85 no-underline hover:text-teal">
+                <Link href={href} className="inline-flex min-h-9 items-center text-sm text-(--body) no-underline hover:text-(--accent)">
                   {label}
                 </Link>
               </li>
@@ -38,7 +38,7 @@ export function SiteFooter({ competition }: { competition: CompetitionInformatio
                   href={url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 text-sm text-cloud/85 no-underline hover:text-teal"
+                  className="inline-flex min-h-9 items-center gap-1.5 text-sm text-(--body) no-underline hover:text-(--accent)"
                 >
                   {label}
                   <ArrowUpRight size={14} aria-hidden="true" />
@@ -47,7 +47,7 @@ export function SiteFooter({ competition }: { competition: CompetitionInformatio
               </li>
             ))}
             <li>
-              <a href={`mailto:${competition.contact}`} className="inline-flex min-h-9 items-center gap-1.5 text-sm text-cloud/85 no-underline hover:text-teal">
+              <a href={`mailto:${competition.contact}`} className="inline-flex min-h-9 items-center gap-1.5 text-sm text-(--body) no-underline hover:text-(--accent)">
                 <Mail size={14} aria-hidden="true" />
                 Contact the organizers
               </a>
@@ -60,7 +60,7 @@ export function SiteFooter({ competition }: { competition: CompetitionInformatio
       <div className="container-page mt-12 border-t border-(--line) pt-6 text-xs leading-5 text-(--muted)">
         <p>
           Organized in collaboration with {competition.organizers.map((name) => name.split(", ").at(-1)).filter((name, i, all) => all.indexOf(name) === i).join(" and ")}.
-          Photograph credits appear alongside each image.
+          Photograph credits appear alongside the image.
         </p>
       </div>
     </footer>

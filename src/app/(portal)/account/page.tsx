@@ -7,7 +7,7 @@ export default async function AccountPage() {
   if (process.env.CDC_RESOLVED_MODE !== "demo") return null;
   const [{ PortalAccess }, { DemoAccountSettings }] = await Promise.all([
     import("@/components/portal/portal-access"),
-    import("@/components/portal/account-views"),
+    import("@/components/portal/account-settings"),
   ]);
 
   return (

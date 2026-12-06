@@ -27,7 +27,7 @@ export default async function LeaderboardPage() {
       <PageIntro
         eyebrow="Results"
         title="Leaderboard"
-        description="Competition results are organized by task."
+        description="Official results will be listed separately for detection, tracking, and prediction once the organizers publish them."
       />
       <div className="tone-navy py-12 md:py-16">
         <div className="container-page grid gap-10 lg:grid-cols-12 lg:gap-14">
