@@ -1,0 +1,46 @@
+{
+  "name": "cdc2026-competition",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "npm run test:unit && CDC_APP_MODE=public npm run build && CDC_APP_MODE=public npm run test:e2e && npm run build:demo && npm run test:e2e:demo",
+    "test:content": "node --import tsx --test tests/placeholder.test.ts",
+    "test:e2e": "playwright test",
+    "placeholders:report": "node --import tsx scripts/placeholders.ts",
+    "screenshots": "node --import tsx scripts/screenshots.ts",
+    "test:unit": "node --import tsx --test tests/*.test.ts",
+    "build:demo": "CDC_APP_MODE=demo next build",
+    "start:demo": "CDC_APP_MODE=demo next start --hostname 127.0.0.1",
+    "test:e2e:demo": "CDC_APP_MODE=demo playwright test",
+    "build:static": "CDC_STATIC_EXPORT=true next build",
+    "screenshots:portal": "node --import tsx scripts/screenshots-portal.ts",
+    "test:static": "node --import tsx scripts/check-static.ts"
+  },
+  "dependencies": {
+    "lucide-react": "^0.577.0",
+    "next": "16.2.10",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.57.0",
+    "@tailwindcss/postcss": "4.3.3",
+    "@types/node": "22.20.4",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.2.10",
+    "postcss": "8.5.19",
+    "tailwindcss": "4.3.3",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

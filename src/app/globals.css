@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+/* Shared ocean palette. The semantic aliases below are the component API. */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --color-abyss: light-dark(#e5eef1, #04131c);
+  --color-navy: light-dark(#f5f9fa, #081d2a);
+  --color-ocean: light-dark(#e2eff1, #123c4a);
+  --color-teal: light-dark(#086762, #3cc9c0);
+  --color-teal-deep: light-dark(#0b6f6c, #72d9cb);
+  --color-mist: light-dark(#e9f3f1, #153641);
+  --color-cloud: light-dark(#102b38, #f8fafc);
+  --color-ink: light-dark(#0a2330, #f8fafc);
+  --color-ink-soft: light-dark(#3c5864, #b4c9d0);
+  --color-fog: light-dark(#425f6d, #a9c1c9);
+  --color-sand: light-dark(#794600, #f2c46d);
+
+  --radius-card: 0.875rem;
+  --radius-control: 0.625rem;
+
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/*
+ * Tone classes give every component the same semantic variables so one component
+ * works on dark and light sections:
+ *   --strong  headings · --body  paragraphs · --muted  metadata
+ *   --accent  teal on dark, deep teal on light · --line  borders · --surface  cards
+ */
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  :root[data-appearance="light"] {
+    color-scheme: light;
+  }
+
+  :root[data-appearance="dark"] {
+    color-scheme: dark;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4.5rem;
+    background: var(--color-abyss);
+  }
+
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+
+  body {
+    @apply bg-navy font-sans text-cloud antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--strong, var(--color-cloud));
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus, var(--color-teal));
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  ::selection {
+    background: var(--color-teal);
+    color: var(--color-navy);
+  }
+
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  :root,
+  .tone-navy,
+  .tone-ocean,
+  .tone-abyss {
+    --strong: var(--color-cloud);
+    --body: light-dark(#273f4b, #d3e2e6);
+    --muted: var(--color-fog);
+    --accent: var(--color-teal);
+    --line: light-dark(rgb(10 35 48 / 0.20), rgb(248 250 252 / 0.14));
+    --surface: light-dark(#fff, rgb(248 250 252 / 0.045));
+    --surface-strong: light-dark(#e7eff2, rgb(248 250 252 / 0.08));
+    --page: var(--color-navy);
+    --action: var(--color-teal);
+    --action-text: var(--color-navy);
+    --secondary-action: var(--strong);
+    --success: light-dark(#086242, #7be1b6);
+    --warning: var(--color-sand);
+    --error: light-dark(#a12c3a, #ff9da5);
+    --table: var(--surface);
+    --overlay: rgb(4 19 28 / 0.78);
+    --focus: var(--color-teal);
+    color: var(--body);
+  }
+
+  .tone-navy {
+    background: var(--color-navy);
+  }
+
+  .tone-ocean {
+    background: var(--color-ocean);
+    --surface: light-dark(#f5fbfc, rgb(8 29 42 / 0.38));
+    --surface-strong: light-dark(#d5e8eb, rgb(8 29 42 / 0.55));
+  }
+
+  .tone-abyss {
+    background: var(--color-abyss);
+  }
+
+  .tone-mist {
+    --strong: var(--color-ink);
+    --body: light-dark(#1f3a46, #d3e2e6);
+    --muted: var(--color-ink-soft);
+    --accent: var(--color-teal-deep);
+    --line: light-dark(rgb(10 35 48 / 0.20), rgb(248 250 252 / 0.14));
+    --surface: light-dark(#fff, #1d414d);
+    --surface-strong: light-dark(#dbe9e8, #294e5a);
+    --focus: var(--color-teal-deep);
+    background: var(--color-mist);
+    color: var(--body);
+  }
+
+  .container-page {
+    @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold tracking-[0.16em] uppercase;
+    color: var(--accent);
+  }
+
+  .card {
+    @apply rounded-card border;
+    border-color: var(--line);
+    background: var(--surface);
+  }
+
+  .link {
+    @apply font-medium underline decoration-1 underline-offset-4 transition-colors;
+    color: var(--accent);
+    text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-5 text-sm font-semibold no-underline transition-[background-color,border-color,color,transform] duration-200;
+  }
+
+  .btn-primary {
+    background: var(--action);
+    color: var(--action-text);
+  }
+
+  .btn-primary:hover {
+    @apply bg-cloud;
+  }
+
+  .btn-secondary {
+    @apply border border-cloud/30 text-cloud;
+  }
+
+  .btn-secondary:hover {
+    @apply border-teal text-teal;
+  }
+
+  .btn-quiet {
+    @apply border;
+    border-color: var(--line);
+    color: var(--strong);
+    background: var(--surface);
+  }
+
+  .btn-quiet:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
