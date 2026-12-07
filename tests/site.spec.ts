@@ -3,8 +3,7 @@ import { expect, test } from "@playwright/test";
 const publicPages = [
   { path: "/", title: "Modeling Life Underwater" },
   { path: "/challenge", title: "Challenge" },
-  { path: "/portal", title: "Demo portal unavailable" },
-  { path: "/gallery", title: "Gallery" },
+  { path: "/portal", title: "Competition Portal" },
   { path: "/leaderboard", title: "Leaderboard" },
   { path: "/resources", title: "Resources" },
 ];
@@ -59,9 +58,9 @@ test("main navigation and the skip link work by keyboard", async ({ page }) => {
   const navigation = page.getByRole("navigation", { name: "Main navigation" });
   await navigation.getByRole("link", { name: "Resources", exact: true }).focus();
   await page.keyboard.press("Tab");
-  await expect(navigation.getByRole("link", { name: "Gallery", exact: true })).toBeFocused();
+  await expect(navigation.getByRole("link", { name: "Leaderboard", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL("/gallery");
+  await expect(page).toHaveURL("/leaderboard");
 
   await navigation.getByRole("link", { name: "Resources", exact: true }).click();
   await expect(page).toHaveURL("/resources");
@@ -77,7 +76,7 @@ test("the mobile menu opens, lists every destination, and closes with Escape", a
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   const menu = page.getByRole("navigation", { name: "Mobile navigation" });
-  for (const name of ["Overview", "Challenge", "Resources", "Gallery", "Leaderboard", "Portal"]) {
+  for (const name of ["Overview", "Challenge", "Resources", "Leaderboard", "Portal", "IEEE CDC 2026 official website"]) {
     await expect(menu.getByRole("link", { name })).toBeVisible();
   }
   await page.keyboard.press("Escape");
@@ -96,48 +95,63 @@ test("no page overflows horizontally at phone, tablet, and desktop widths", asyn
   }
 });
 
-test("the gallery photos load with illustrative captions", async ({ page }) => {
+test("the gallery route redirects to the Challenge page, which holds one credited contextual photo", async ({ page }) => {
   await page.goto("/gallery");
-  const photos = page.getByRole("main").getByRole("img");
-  await expect(photos).toHaveCount(3);
-  for (const photo of await photos.all()) {
-    await photo.scrollIntoViewIfNeeded();
-    await expect(photo).toHaveJSProperty("complete", true);
-    expect(await photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-  }
-  await expect(page.getByText(/Illustrative photograph/)).toHaveCount(3);
+  await expect(page).toHaveURL("/challenge");
+  const photos = page.getByRole("main").getByRole("img", { name: /parrotfish/i });
+  await expect(photos).toHaveCount(1);
+  await photos.scrollIntoViewIfNeeded();
+  await expect(photos).toHaveJSProperty("complete", true);
+  expect(await photos.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.getByText("Illustrative photograph of a reef environment. It is not competition footage.")).toBeVisible();
 });
 
-test("the gallery lightbox opens, steps by keyboard, and closes", async ({ page }) => {
-  await page.goto("/gallery");
-  const opener = page.getByRole("button", { name: "View larger: Anthias at Baker Island" });
-  await opener.focus();
-  await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("heading", { name: "Anthias at Baker Island" })).toBeVisible();
-  await page.keyboard.press("ArrowRight");
-  await expect(dialog.getByRole("heading", { name: "Atlantic roughy in deep water" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
-});
-
-test("the homepage still works when the photo request fails", async ({ page }) => {
+test("the Challenge page still works when the photo request fails", async ({ page }) => {
   await page.route("**/_next/image?**", (route) => route.fulfill({ status: 404 }));
-  await page.goto("/");
-  await page.locator("#gallery").scrollIntoViewIfNeeded();
+  await page.goto("/challenge");
+  await page.locator("#dataset").scrollIntoViewIfNeeded();
   await expect(page.getByText("Image unavailable").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Challenge" })).toBeVisible();
+});
+
+test("the hero is typographic and the overview names the conference with an official link", async ({ page }) => {
+  await page.goto("/");
   await expect(page.locator('[aria-labelledby="hero-heading"] img')).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Modeling Life Underwater" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Challenge" })).toBeVisible();
+  const hero = page.locator('[aria-labelledby="hero-heading"]');
+  await expect(hero).toContainText("Honolulu");
+  await expect(hero.getByRole("link", { name: /IEEE CDC 2026 official website/ })).toHaveAttribute("href", "https://cdc2026.ieeecss.org/");
+  await expect(page.getByRole("heading", { name: "About IEEE CDC" })).toBeVisible();
+  for (const name of ["Monique Chyba", "Huaijin Chen", "Lukas Moroz", "Peter Law"]) {
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+  await expect(page.getByText("Official competition results will be available following organizer review.")).toBeVisible();
+});
+
+test("the Challenge page describes input, output, and objective for each task with an illustration", async ({ page }) => {
+  await page.goto("/challenge");
+  for (const task of ["Detection", "Tracking", "Prediction"]) {
+    const section = page.locator(`#${task.toLowerCase()}`);
+    await expect(section.getByRole("heading", { name: task, exact: true })).toBeVisible();
+    for (const term of ["Input", "Expected output", "Research objective"]) await expect(section.getByText(term, { exact: true })).toBeVisible();
+    await expect(section.getByRole("img", { name: /Illustrative diagram/ })).toBeVisible();
+    await expect(section.getByText(/Illustrative diagram\. Invented positions/)).toBeVisible();
+  }
+});
+
+test("no public page shows a placeholder identifier or filler text", async ({ page }) => {
+  for (const { path } of publicPages) {
+    await page.goto(path);
+    const text = await page.locator("body").innerText();
+    expect(/PH-[A-Z]/.test(text), path).toBe(false);
+    expect(/lorem ipsum/i.test(text), path).toBe(false);
+  }
 });
 
 test("the leaderboard shows an empty state for each task and never a table", async ({ page }) => {
   await page.goto("/leaderboard");
   for (const task of ["Detection", "Tracking", "Prediction"]) {
     await page.getByRole("tab", { name: task }).click();
-    await expect(page.getByRole("region", { name: task })).toContainText(`${task} results are awaiting publication.`);
+    await expect(page.getByRole("region", { name: task })).toContainText("Official competition results will be available following organizer review.");
   }
   await expect(page.getByRole("table")).toHaveCount(0);
 });
@@ -166,11 +180,14 @@ test("default production has no active portal entry or upload controls", async (
   await expect(page.getByRole("link", { name: "Demo portal" })).toHaveCount(0);
   await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Portal", exact: true }).click();
   await expect(page).toHaveURL("/portal");
+  await expect(page.getByText("The competition submission portal is not currently accepting submissions.")).toBeVisible();
+  await expect(page.getByText("Participating teams will receive access instructions from the organizers.")).toBeVisible();
   for (const route of ["/portal", "/login", "/dashboard", "/submit", "/account", "/admin", "/admin/submissions", "/admin/accounts"]) {
     const response = await page.goto(route);
     const html = await response?.text() ?? "";
-    expect(/Choose a fictional identity|Confirm demo submission|Simulate sign-in|Save team profile|Simulate password reset/.test(html), route).toBe(false);
-    await expect(page.getByRole("heading", { level: 1, name: "Demo portal unavailable" })).toBeVisible();
+    expect(/Choose a fictional identity|Confirm demo submission|Sign in to the competition portal|Save team profile|Simulate password reset/.test(html), route).toBe(false);
+    await expect(page.getByRole("heading", { level: 1, name: "Competition Portal" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Return to the public site" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Demo Team|Demo Organizer|Confirm demo submission/ })).toHaveCount(0);
     await expect(page.locator("main input, main textarea, main select")).toHaveCount(0);
   }
@@ -184,6 +201,7 @@ test("resources link to public references without exposing data or private docum
   );
   expect(links.filter((url) => /^https?:/.test(url) && !url.includes("127.0.0.1"))).toEqual([
     "https://cdc2026.ieeecss.org/students/student-competition",
+    "https://cdc2026.ieeecss.org/",
     "https://github.com/Lukas-Moroz/fish-tracking-coco-tools",
   ]);
   await expect(page.getByText(/dataset download|public download|download annotations/i)).toHaveCount(0);

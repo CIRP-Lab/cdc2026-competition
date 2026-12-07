@@ -6,7 +6,7 @@
 
 export const selectorCopy = {
   title: "Demo portal",
-  description: "Choose a fictional identity to simulate authentication for this local demonstration.",
+  description: "Choose a fictional identity to simulate authentication for this local demonstration, or rehearse the sign-in page.",
   workflowHeading: "How the demonstration works",
   steps: [
     { title: "Choose a simulated team", body: "Each demo team is an invented identity with its own submission history." },

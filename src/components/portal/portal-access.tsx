@@ -13,7 +13,7 @@ export function PortalAccess({ role, children }: { role?: PortalRole; children: 
     const expired = session.sessionState === "expired";
     return (
       <section aria-labelledby="demo-access-heading" className="card flex flex-col items-start gap-4 p-6 sm:p-8">
-        <span className="flex size-10 items-center justify-center rounded-control bg-(--surface-strong) text-teal">
+        <span className="flex size-10 items-center justify-center rounded-control bg-(--surface-strong) text-(--accent)">
           <Lock size={20} aria-hidden="true" />
         </span>
         <div>
@@ -23,7 +23,7 @@ export function PortalAccess({ role, children }: { role?: PortalRole; children: 
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link className="btn btn-primary" href="/login">Open login preview</Link>
+          <Link className="btn btn-primary" href="/login">Open the sign-in page</Link>
           <Link className="btn btn-quiet" href="/portal">Go to the demo identity selector</Link>
         </div>
       </section>

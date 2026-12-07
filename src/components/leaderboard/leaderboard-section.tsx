@@ -20,7 +20,7 @@ export function LeaderboardSection({ dataset, statusMessage }: LeaderboardSectio
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-(--line) px-5 py-4 sm:px-6">
         <h2 id={headingId} className="text-xl font-semibold">{dataset.title}</h2>
         {awaiting ? (
-          <StatusChip variant="pending">Awaiting results</StatusChip>
+          <StatusChip variant="pending">Awaiting organizer review</StatusChip>
         ) : (
           <StatusChip variant={dataset.publicationStatus === "provisional" ? "pending" : "accent"}>
             {dataset.publicationStatus === "provisional" ? "Provisional results" : "Official results"}
@@ -29,24 +29,16 @@ export function LeaderboardSection({ dataset, statusMessage }: LeaderboardSectio
       </div>
 
       {awaiting ? (
-        <>
-          <div
-            aria-hidden="true"
-            className="hidden grid-cols-[4rem_1.5fr_1.5fr_1fr] gap-4 border-b border-(--line) px-6 py-3 text-xs font-semibold tracking-wider text-(--muted) uppercase sm:grid"
-          >
-            {leaderboardCopy.columns.map((column) => <span key={column}>{column}</span>)}
-          </div>
-          <div className="flex flex-col items-center px-6 py-16 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full border border-(--line) text-teal">
-              <Hourglass size={22} aria-hidden="true" />
-            </span>
-            <p className="mt-5 text-lg font-semibold text-cloud">{leaderboardCopy.emptyHeading}</p>
-            <p className="mt-2 max-w-md text-[15px] leading-6 text-(--body)">
-              {statusMessage ?? "Results are awaiting publication."}
-            </p>
-            <p className="mt-2 max-w-md text-sm leading-6 text-(--muted)">{leaderboardCopy.emptyBody}</p>
-          </div>
-        </>
+        <div className="flex flex-col items-start gap-3 px-5 py-10 sm:px-8 sm:py-12">
+          <span className="flex size-11 items-center justify-center rounded-full border border-(--line) text-(--accent)">
+            <Hourglass size={20} aria-hidden="true" />
+          </span>
+          <p className="text-lg font-semibold text-(--strong)">{leaderboardCopy.emptyHeading}</p>
+          <p className="max-w-xl text-[15px] leading-7 text-(--body)">
+            {statusMessage ?? leaderboardCopy.pending}
+          </p>
+          <p className="max-w-xl text-sm leading-6 text-(--muted)">{leaderboardCopy.emptyBody} {leaderboardCopy.willShow}</p>
+        </div>
       ) : dataset.entries.length ? (
         <div
           role="region"
@@ -70,7 +62,7 @@ export function LeaderboardSection({ dataset, statusMessage }: LeaderboardSectio
               {dataset.entries.map((entry) => (
                 <tr key={entry.id}>
                   {showRank && <td className="px-4 py-3.5 tabular-nums sm:px-6">{entry.rank ?? "Unavailable"}</td>}
-                  <th scope="row" className="px-4 py-3.5 font-medium text-cloud">{entry.teamDisplayName}</th>
+                  <th scope="row" className="px-4 py-3.5 font-medium text-(--strong)">{entry.teamDisplayName}</th>
                   <td className="px-4 py-3.5">{entry.methodName}</td>
                   {dataset.metricDefinitions.map((metric) => (
                     <td key={metric.id} className="px-4 py-3.5 text-right tabular-nums">{formatMetric(entry.metrics[metric.id], metric.displayPrecision)}</td>

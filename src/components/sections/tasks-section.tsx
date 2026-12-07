@@ -1,55 +1,39 @@
 import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { Section, SectionHeading } from "@/components/ui/section";
-import { taskCopy } from "@/content/site-copy";
+import { illustrativeCaption, overviewCopy, taskCopy } from "@/content/site-copy";
 import type { ChallengeTask, CompetitionInformation } from "@/types/competition";
 import { TaskDiagram } from "./task-diagrams";
 
-export function TasksSection({ competition, tasks }: { competition: CompetitionInformation; tasks: readonly ChallengeTask[] }) {
+/** Compact overview of the three tasks for the homepage. The Challenge page holds the full descriptions. */
+export function TasksOverview({ competition, tasks }: { competition: CompetitionInformation; tasks: readonly ChallengeTask[] }) {
   return (
     <Section id="challenge" tone="ocean" labelledBy="challenge-heading">
-      <SectionHeading id="challenge-heading" eyebrow="The challenge" title="Three tasks, one progression" lead={competition.evaluation} />
+      <SectionHeading id="challenge-heading" eyebrow={overviewCopy.eyebrow} title={overviewCopy.heading} lead={overviewCopy.progression} />
 
-      <ol className="mt-16 space-y-20 md:space-y-28">
-        {tasks.map((task, index) => {
+      <ol className="mt-12 grid gap-10 lg:grid-cols-3 lg:gap-8">
+        {tasks.map((task) => {
           const copy = taskCopy[task.id];
-          const next = tasks[index + 1];
-          const flip = index % 2 === 1;
-          const number = String(task.position).padStart(2, "0");
-
           return (
-            <li key={task.id} className="grid items-center gap-8 lg:grid-cols-12 lg:gap-14">
-              <div className={`lg:col-span-5 ${flip ? "lg:order-2" : ""}`}>
-                <p className="flex items-center gap-4">
-                  <span aria-hidden="true" className="text-5xl leading-none font-light text-teal tabular-nums md:text-6xl">
-                    {number}
-                  </span>
-                  <span aria-hidden="true" className="h-px flex-1 bg-teal/40" />
-                  <span className="eyebrow">Task {task.position} of {tasks.length}</span>
-                </p>
-                <h3 className="mt-5 text-3xl font-semibold md:text-4xl">{task.title}</h3>
-                <p className="mt-2 text-lg font-medium text-teal">{copy.question}</p>
-                <p className="mt-4 max-w-[46ch] text-lg leading-8 text-(--body)">{task.description}</p>
-                <p className="mt-6 flex items-start gap-2.5 border-t border-(--line) pt-5 text-sm leading-6 text-(--muted)">
-                  {next && <ArrowRight size={16} aria-hidden="true" className="mt-1 shrink-0 text-teal" />}
-                  <span>
-                    {next && <span className="font-semibold text-cloud">Next, {next.title}. </span>}
-                    {copy.next}
-                  </span>
-                </p>
-              </div>
-
-              <figure className={`lg:col-span-7 ${flip ? "lg:order-1" : ""}`}>
-                <div className="overflow-hidden rounded-card ring-1 ring-cloud/10">
+            <li key={task.id} className="flex flex-col border-t border-(--line) pt-5">
+              <p className="eyebrow">Task {task.position} of {tasks.length}</p>
+              <h3 className="mt-2 text-2xl font-semibold">{task.title}</h3>
+              <p className="mt-1 font-medium text-(--accent)">{copy.question}</p>
+              <figure className="mt-5">
+                <div className="overflow-hidden rounded-card ring-1 ring-(--line)">
                   <TaskDiagram task={task.id} label={copy.diagramLabel} />
                 </div>
-                <figcaption className="mt-3 text-xs leading-5 text-(--muted)">
-                  Illustrative diagram. Invented positions, not competition data, footage, or model output.
-                </figcaption>
               </figure>
+              <p className="mt-5 text-[15px] leading-7 text-(--body)">{task.description}</p>
+              <Link href={`/challenge#${task.id}`} className="link mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm">
+                {task.title} task details
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
             </li>
           );
         })}
       </ol>
+      <p className="mt-8 max-w-prose text-xs leading-5 text-(--muted)">{illustrativeCaption} {competition.evaluation}</p>
     </Section>
   );
 }

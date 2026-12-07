@@ -1,10 +1,9 @@
+import { AboutSection } from "@/components/sections/about-section";
 import { DatasetSection } from "@/components/sections/dataset-section";
-import { GalleryPreview } from "@/components/sections/gallery-preview";
 import { HomeHero } from "@/components/sections/home-hero";
 import { LeaderboardPreview } from "@/components/sections/leaderboard-preview";
 import { OrganizersSection } from "@/components/sections/organizers-section";
-import { OverviewSection } from "@/components/sections/overview-section";
-import { TasksSection } from "@/components/sections/tasks-section";
+import { TasksOverview } from "@/components/sections/tasks-section";
 import { TimelineSection } from "@/components/sections/timeline-section";
 import { competitionData } from "@/lib/data/competition";
 
@@ -12,23 +11,21 @@ import { competitionData } from "@/lib/data/competition";
 export const revalidate = 3600;
 
 export default async function HomePage() {
-  const [competition, tasks, gallery, leaderboards] = await Promise.all([
+  const [competition, tasks, leaderboards] = await Promise.all([
     competitionData.getCompetition(),
     competitionData.getTasks(),
-    competitionData.getGallery(),
     competitionData.getLeaderboards(),
   ]);
 
   return (
     <>
-      <HomeHero competition={competition} tasks={tasks} />
-      <OverviewSection competition={competition} />
-      <TasksSection competition={competition} tasks={tasks} />
-      <DatasetSection />
-      <GalleryPreview items={gallery} />
+      <HomeHero competition={competition} />
+      <AboutSection competition={competition} />
+      <TasksOverview competition={competition} tasks={tasks} />
+      <DatasetSection linkToChallenge />
       <TimelineSection dates={competition.dates} />
-      <LeaderboardPreview datasets={leaderboards} />
       <OrganizersSection competition={competition} />
+      <LeaderboardPreview datasets={leaderboards} />
     </>
   );
 }

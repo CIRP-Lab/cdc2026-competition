@@ -1,12 +1,11 @@
 import type { PlaceholderId } from "@/types/placeholders";
 
 /**
- * Development and review aid. Shows the stable registry ID of temporary content.
- * Hidden in production builds unless SHOW_PLACEHOLDER_BADGES=true is set at build or
- * runtime, which lets organizers review a staging build with every placeholder labeled.
+ * Review aid. Shows the stable registry ID of temporary content.
+ * Hidden everywhere, including development, unless SHOW_PLACEHOLDER_BADGES=true is set.
+ * Set it to review a build with every placeholder labeled. Public pages never show registry IDs by default.
  */
-export const showPlaceholderBadges =
-  process.env.NODE_ENV !== "production" || process.env.SHOW_PLACEHOLDER_BADGES === "true";
+export const showPlaceholderBadges = process.env.SHOW_PLACEHOLDER_BADGES === "true";
 
 export function PlaceholderBadge({ id, className = "" }: { id: PlaceholderId; className?: string }) {
   if (!showPlaceholderBadges) return null;

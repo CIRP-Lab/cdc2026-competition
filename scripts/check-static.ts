@@ -18,7 +18,7 @@ async function main() {
   for (const filename of readdirSync(staticAssets, { encoding: "utf8", recursive: true })) {
     if (!filename.endsWith(".js")) continue;
     const content = readFileSync(path.join(staticAssets, filename), "utf8");
-    assert.ok(!/Invented detection example|Demo Test Account|Simulate sign-in/.test(content), filename);
+    assert.ok(!/Invented detection example|Demo Test Account|Sign in to the competition portal/.test(content), filename);
   }
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -56,7 +56,8 @@ async function main() {
       assert.equal(await page.locator("body").getAttribute("data-navigation-probe"), "same-document");
 
       assert.equal((await page.goto(`${site}/gallery/`))?.status(), 200);
-      for (const image of await page.getByRole("main").getByRole("img").all()) {
+      await page.waitForURL(`${site}/challenge/`);
+      for (const image of await page.getByRole("main").getByRole("img", { name: /parrotfish/i }).all()) {
         await image.scrollIntoViewIfNeeded();
         await image.evaluate((node) => (node as HTMLImageElement).decode());
         const source = await image.evaluate((node) => (node as HTMLImageElement).currentSrc);
@@ -67,9 +68,9 @@ async function main() {
       for (const route of ["portal", "login", "dashboard", "submit", "account", "admin", "admin/submissions", "admin/accounts"]) {
         const response = await page.goto(`${site}/${route}/`);
         assert.equal(response?.status(), 200, route);
-        assert.equal(await page.getByRole("heading", { name: "Demo portal unavailable" }).isVisible(), true, route);
+        assert.equal(await page.getByRole("heading", { name: "Competition Portal" }).isVisible(), true, route);
         assert.equal(await page.locator("main input, main select, main textarea").count(), 0, route);
-        assert.ok(!/Demo Test Account|Simulate sign-in|Confirm demo submission/.test(await response.text()), route);
+        assert.ok(!/Demo Test Account|Sign in to the competition portal|Confirm demo submission/.test(await response.text()), route);
       }
 
       assert.equal((await page.goto(`${site}/missing-page/`))?.status(), 404);

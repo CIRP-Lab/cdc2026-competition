@@ -1,6 +1,25 @@
 import type { ChallengeTask, CompetitionInformation } from "../types/competition";
 
 export const officialCompetitionUrl = "https://cdc2026.ieeecss.org/students/student-competition";
+export const officialConferenceUrl = "https://cdc2026.ieeecss.org/";
+
+/** Conference facts verified against https://cdc2026.ieeecss.org/ on December 6, 2026. */
+export const conference = {
+  name: "65th IEEE Conference on Decision and Control",
+  shortName: "IEEE CDC 2026",
+  dates: "December 15–18, 2026",
+  location: "Honolulu, Hawaiʻi",
+  venue: "Hilton Hawaiian Village",
+  sponsors: "IEEE and the IEEE Control Systems Society",
+  url: officialConferenceUrl,
+} as const;
+
+/** Eligibility as stated on the official competition page. */
+export const eligibility = {
+  audience: "Undergraduate and graduate students interested in control, machine learning, computer vision, robotics, marine applications, and related areas.",
+  teamComposition: "Up to six students and one team leader, who may be a faculty member or postdoctoral researcher. Teams may include students from different institutions.",
+  capacity: "Participation is limited to six teams.",
+} as const;
 
 export const competition = {
   title: "Modeling Life Underwater",
@@ -52,7 +71,6 @@ export const tasks = [
     title: "Detection",
     description: "Locate individual fish in each video frame.",
     position: 1,
-    mediaAssetId: "PH-HERO-001",
     resourceIds: ["official-competition", "technical-reference"],
     status: "confirmed",
   },
@@ -61,7 +79,6 @@ export const tasks = [
     title: "Tracking",
     description: "Match detections across successive frames so each fish keeps the same identity.",
     position: 2,
-    mediaAssetId: "PH-GALLERY-001",
     resourceIds: ["official-competition", "technical-reference"],
     status: "confirmed",
   },
@@ -70,7 +87,6 @@ export const tasks = [
     title: "Prediction",
     description: "Use observed trajectories to predict where fish will be for up to 10 future frames.",
     position: 3,
-    mediaAssetId: "PH-GALLERY-002",
     resourceIds: ["official-competition", "technical-reference"],
     status: "confirmed",
   },

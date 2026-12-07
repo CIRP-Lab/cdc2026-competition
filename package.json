@@ -15,13 +15,12 @@
     "test:content": "node --import tsx --test tests/placeholder.test.ts",
     "test:e2e": "playwright test",
     "placeholders:report": "node --import tsx scripts/placeholders.ts",
-    "screenshots": "node --import tsx scripts/screenshots.ts",
+    "screenshots": "node --import tsx scripts/screenshots-phase21b.ts",
     "test:unit": "node --import tsx --test tests/*.test.ts",
     "build:demo": "CDC_APP_MODE=demo next build",
     "start:demo": "CDC_APP_MODE=demo next start --hostname 127.0.0.1",
     "test:e2e:demo": "CDC_APP_MODE=demo playwright test",
     "build:static": "CDC_STATIC_EXPORT=true next build",
-    "screenshots:portal": "node --import tsx scripts/screenshots-portal.ts",
     "test:static": "node --import tsx scripts/check-static.ts"
   },
   "dependencies": {

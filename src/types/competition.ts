@@ -36,7 +36,6 @@ export interface ChallengeTask {
   readonly title: string;
   readonly description: string;
   readonly position: number;
-  readonly mediaAssetId: AssetPlaceholderId;
   readonly resourceIds: readonly string[];
   readonly status: "confirmed" | "pending";
 }
