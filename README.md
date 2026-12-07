@@ -31,9 +31,9 @@ Demo state stays in the current tab’s memory. Refresh or open a new tab to sta
 | `npm run build:static` | Local public export to `out/`, with the demo disabled |
 | `npm run test:static` | Serve and check the export from a loopback test server. Use the same `CDC_BASE_PATH` as the build. |
 | `npm test` | Unit tests and browser tests on both build modes |
-| `npm run screenshots` | Captures synthetic-data screenshots to `docs/screenshots/phase21b/`. Needs a public server (`PUBLIC_URL`, default port 3210) and a demo server (`DEMO_URL`, default port 3212), both loopback only. |
+| `npm run screenshots` | Captures synthetic-data screenshots to `docs/screenshots/phase21d/`. Needs a public server (`PUBLIC_URL`, default port 3210) and a demo server (`DEMO_URL`, default port 3212), both loopback only. |
 | `npm run placeholders:report` | Unresolved, resolved, and removed registry records |
 
-Install the Chromium test browser once with `npx playwright install chromium`. Playwright starts its own production server on port 3210. [Phase 2.1A handoff](docs/PHASE21A_CODEX_HANDOFF.md) · [Phase 2.1B handoff](docs/PHASE21B_CLAUDE_HANDOFF.md)
+Install the Chromium test browser once with `npx playwright install chromium`. Playwright starts its own production server on port 3210. [Phase 2.1A handoff](docs/PHASE21A_CODEX_HANDOFF.md) · [Phase 2.1B handoff](docs/PHASE21B_CLAUDE_HANDOFF.md) · [Phase 2.1C QA](docs/PHASE21C_CODEX_QA.md) · [Phase 2.1D visual QA](docs/PHASE21D_CLAUDE_VISUAL_QA.md)
 
 [Placeholder inventory](docs/PLACEHOLDERS.md) · [Asset guide](docs/ASSET_GUIDE.md) · [Content sources](docs/CONTENT_SOURCES.md)

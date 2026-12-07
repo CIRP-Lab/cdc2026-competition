@@ -265,12 +265,12 @@ export function OrganizerDashboard({ view = "overview" }: { view?: "overview" | 
       <dialog ref={batchDialog} aria-labelledby="inspect-batch-heading" onClose={() => setBatchInspected(undefined)}
         onClick={(event) => { if (event.target === event.currentTarget) batchDialog.current?.close(); }} className={dialogClass}>
         <div className="flex max-h-[92svh] flex-col overflow-y-auto p-4 sm:p-6">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <h2 id="inspect-batch-heading" className="text-lg font-semibold">Batch inspection</h2>
-              <p className="mt-0.5 text-xs text-(--muted)">One submission batch and the files it contains.</p>
+              <p className="mt-0.5 text-sm text-(--muted)">One submission batch and the files it contains.</p>
             </div>
-            <button type="button" className="btn btn-quiet shrink-0" onClick={() => batchDialog.current?.close()}>
+            <button type="button" className="btn btn-quiet shrink-0 self-start" onClick={() => batchDialog.current?.close()}>
               <X size={16} aria-hidden="true" />
               Close batch
             </button>
@@ -314,12 +314,12 @@ export function OrganizerDashboard({ view = "overview" }: { view?: "overview" | 
       <dialog ref={inspectDialog} aria-labelledby="inspect-json-heading" onClose={() => setInspected(undefined)}
         onClick={(event) => { if (event.target === event.currentTarget) inspectDialog.current?.close(); }} className={dialogClass}>
         <div className="flex max-h-[92svh] flex-col p-4 sm:p-6">
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
               <h2 id="inspect-json-heading" className="text-lg font-semibold">Synthetic JSON inspection</h2>
-              <p className="mt-0.5 text-xs text-(--muted)">Content is shown as plain text. Nothing is executed or rendered as HTML.</p>
+              <p className="mt-0.5 text-sm text-(--muted)">Content is shown as plain text. Nothing is executed or rendered as HTML.</p>
             </div>
-            <button type="button" className="btn btn-quiet shrink-0" onClick={() => inspectDialog.current?.close()}>
+            <button type="button" className="btn btn-quiet shrink-0 self-start" onClick={() => inspectDialog.current?.close()}>
               <X size={16} aria-hidden="true" />
               Close inspection
             </button>

@@ -220,6 +220,7 @@ test("default production has no active portal entry or upload controls", async (
     const html = await response?.text() ?? "";
     expect(/Choose a fictional identity|Confirm demo submission|Sign in to the competition portal|Save team profile|Simulate password reset/.test(html), route).toBe(false);
     await expect(page.getByRole("heading", { level: 1, name: "Competition Portal" })).toBeVisible();
+    await expect(page).toHaveTitle(/^Competition Portal \|/);
     await expect(page.getByRole("link", { name: "Return to the public site" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Demo Team|Demo Organizer|Confirm demo submission/ })).toHaveCount(0);
     await expect(page.locator("main input, main textarea, main select")).toHaveCount(0);

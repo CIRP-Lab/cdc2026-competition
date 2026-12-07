@@ -1,11 +1,11 @@
+import { portalMetadata } from "@/lib/portal-metadata";
 import { ArrowLeft } from "lucide-react";
-import type { Metadata } from "next";
 import Link from "next/link";
 import { PortalDevNotes } from "@/components/portal/portal-dev-notes";
 import { PortalHeader } from "@/components/portal/portal-header";
 import { submitCopy } from "@/content/portal-copy";
 
-export const metadata: Metadata = { title: "Submit synthetic JSON" };
+export const metadata = portalMetadata("Submit synthetic JSON");
 
 export default async function SubmitPage() {
   if (process.env.CDC_RESOLVED_MODE !== "demo") return null;

@@ -77,3 +77,4 @@ Built to WCAG 2.2 AA principles: semantic landmarks, one `h1` per page, visible 
 ## Next steps
 
 Confirm the roster with organizers, get headshot permission if wanted, supply approved results format for the leaderboard adapter, a formal accessibility pass, and backend integration behind the existing `PortalService` contract.
+Screenshots in `docs/screenshots/phase21b/` (referenced above) were superseded by `docs/screenshots/phase21d/` in Phase 2.1D.

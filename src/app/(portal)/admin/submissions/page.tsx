@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
+import { portalMetadata } from "@/lib/portal-metadata";
 import { PortalHeader } from "@/components/portal/portal-header";
 
-export const metadata: Metadata = { title: "Submission management" };
+export const metadata = portalMetadata("Submission management");
 
 export default async function AdminSubmissionsPage() {
   if (process.env.CDC_RESOLVED_MODE !== "demo") return null;

@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
+import { portalMetadata } from "@/lib/portal-metadata";
 import { PortalDevNotes } from "@/components/portal/portal-dev-notes";
 import { PortalHeader } from "@/components/portal/portal-header";
 
-export const metadata: Metadata = { title: "Demo team dashboard" };
+export const metadata = portalMetadata("Demo team dashboard");
 
 export default async function DashboardPage() {
   if (process.env.CDC_RESOLVED_MODE !== "demo") return null;

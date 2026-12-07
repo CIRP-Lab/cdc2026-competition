@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { portalMetadata } from "@/lib/portal-metadata";
 import { PortalDevNotes } from "@/components/portal/portal-dev-notes";
 import { PortalHeader } from "@/components/portal/portal-header";
 import { StatusChip } from "@/components/ui/status-chip";
 import { evaluationCopy } from "@/content/portal-copy";
 
-export const metadata: Metadata = { title: "Demo organizer dashboard" };
+export const metadata = portalMetadata("Demo organizer dashboard");
 
 export default async function AdminPage() {
   if (process.env.CDC_RESOLVED_MODE !== "demo") return null;

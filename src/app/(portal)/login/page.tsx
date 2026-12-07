@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
+import { portalMetadata } from "@/lib/portal-metadata";
 import { PortalHeader } from "@/components/portal/portal-header";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata = portalMetadata("Sign in");
 
 export default async function LoginPage() {
   if (process.env.CDC_RESOLVED_MODE !== "demo") return null;

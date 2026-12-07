@@ -18,7 +18,7 @@ const local = (value: string, label: string) => {
 };
 const publicURL = local(process.env.PUBLIC_URL ?? "http://127.0.0.1:3210", "PUBLIC_URL");
 const demoURL = local(process.env.DEMO_URL ?? "http://127.0.0.1:3212", "DEMO_URL");
-const outDir = process.env.OUT_DIR ?? "docs/screenshots/phase21b";
+const outDir = process.env.OUT_DIR ?? "docs/screenshots/phase21d";
 
 type Theme = "light" | "dark";
 const sizes = { desktop: { width: 1440, height: 900 }, tablet: { width: 768, height: 1024 }, mobile: { width: 390, height: 844 } } as const;

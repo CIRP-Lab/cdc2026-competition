@@ -212,7 +212,7 @@ function TaskUpload({ task, label, number, enabled, acknowledged, availability, 
             onDragLeave={() => setDragging(false)}
             onDrop={onDrop}
             className={`flex min-h-32 flex-col items-center justify-center gap-1.5 rounded-card border border-dashed px-4 py-6 text-center text-sm transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-(--focus) ${
-              enabled ? "cursor-pointer border-(--accent) hover:bg-(--surface-strong)" : "cursor-not-allowed border-(--line) opacity-60"
+              enabled ? "cursor-pointer border-(--accent) hover:bg-(--surface-strong)" : "cursor-not-allowed border-(--line) opacity-90"
             } ${dragging ? "bg-(--surface-strong)" : ""}`}
           >
             <Upload size={22} aria-hidden="true" className="text-(--accent)" />
