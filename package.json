@@ -21,15 +21,25 @@
     "start:demo": "CDC_APP_MODE=demo next start --hostname 127.0.0.1",
     "test:e2e:demo": "CDC_APP_MODE=demo playwright test",
     "build:static": "CDC_STATIC_EXPORT=true next build",
-    "test:static": "node --import tsx scripts/check-static.ts"
+    "test:static": "node --import tsx scripts/check-static.ts",
+    "auth:setup": "node --import tsx backend/local.ts setup",
+    "auth:migrate": "wrangler d1 migrations apply DB --config backend/wrangler.jsonc --local --persist-to .wrangler/state",
+    "auth:provision": "node --import tsx backend/local.ts provision",
+    "auth:worker": "wrangler dev --config backend/wrangler.jsonc --local --persist-to .wrangler/state",
+    "auth:frontend": "CDC_APP_MODE=backend next dev --hostname 127.0.0.1 --port 3000",
+    "auth:types": "wrangler types backend/bindings.generated.d.ts --config backend/wrangler.jsonc --include-runtime false",
+    "test:auth": "node --import tsx --test tests/auth.integration.ts"
   },
   "dependencies": {
+    "better-auth": "1.7.29",
     "lucide-react": "^0.577.0",
     "next": "16.5.0",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261203.1",
     "@playwright/test": "1.57.0",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "22.20.4",
@@ -40,6 +50,7 @@
     "postcss": "8.5.34",
     "tailwindcss": "4.3.3",
     "tsx": "4.23.15",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wrangler": "4.171.0"
   }
 }

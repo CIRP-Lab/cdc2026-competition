@@ -1,0 +1,3 @@
+# npm run auth:setup generates an ignored backend/.dev.vars.
+# AUTH_ORIGIN and AUTH_LOCAL are configured in backend/wrangler.jsonc.
+AUTH_SECRET=

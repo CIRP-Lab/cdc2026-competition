@@ -23,6 +23,7 @@ async function main() {
     const content = readFileSync(filename, "utf8");
     assert.ok(!/Invented (detection|tracking|prediction) example|Demo Test Account|demo-team-\d+|Confirm demo submission|Synthetic JSON inspection|Simulated format validation failed/i.test(content), `Demo content in ${filename}`);
     assert.ok(!/PH-(?:[A-Z]+-)+\d+|lorem ipsum|drive\.google\.com|docs\.google\.com/i.test(content), `Placeholder or private resource in ${filename}`);
+    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password)|scrypt-v1/.test(content), `Backend code in ${filename}`);
   }
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -44,6 +45,7 @@ async function main() {
   const site = origin + basePath;
 
   try {
+    assert.equal((await fetch(`${site}/api/auth/login`, { method: "POST" })).status, 404);
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();

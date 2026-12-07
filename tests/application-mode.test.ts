@@ -9,6 +9,8 @@ test("the demo is explicit in production and export or unknown modes fail closed
   assert.equal(resolveApplicationMode({ NODE_ENV: "development", CDC_APP_MODE: "public" }), "public");
   assert.equal(resolveApplicationMode({ NODE_ENV: "development", CDC_APP_MODE: "live", CDC_ENABLE_DEMO_PORTAL: "true" }), "public");
   assert.equal(resolveApplicationMode({ NODE_ENV: "production", CDC_STATIC_EXPORT: "true", CDC_APP_MODE: "demo" }), "public");
+  assert.equal(resolveApplicationMode({ NODE_ENV: "development", CDC_APP_MODE: "backend" }), "backend");
+  assert.equal(resolveApplicationMode({ NODE_ENV: "production", CDC_STATIC_EXPORT: "true", CDC_APP_MODE: "backend" }), "public");
 });
 
 test("repository subpaths are normalized and invalid inputs fail the build setup", () => {

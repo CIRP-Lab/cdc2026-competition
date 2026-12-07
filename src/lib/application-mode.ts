@@ -1,10 +1,10 @@
-export type ApplicationMode = "public" | "demo";
+export type ApplicationMode = "public" | "demo" | "backend";
 
 export function resolveApplicationMode(environment: NodeJS.ProcessEnv): ApplicationMode {
   if (environment.CDC_STATIC_EXPORT === "true") return "public";
 
   const mode = environment.CDC_APP_MODE;
-  if (mode !== undefined) return mode === "demo" ? "demo" : "public";
+  if (mode !== undefined) return mode === "demo" || mode === "backend" ? mode : "public";
 
   const legacyFlag = environment.CDC_ENABLE_DEMO_PORTAL;
   if (legacyFlag !== undefined) return legacyFlag === "true" ? "demo" : "public";

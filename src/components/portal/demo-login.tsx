@@ -1,11 +1,10 @@
 "use client";
 
-import { ArrowLeft, Loader2, LogIn, Mail } from "lucide-react";
-import Link from "next/link";
+import { Loader2, LogIn, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Notice } from "@/components/ui/notice";
-import { competition } from "@/content/competition";
+import { SignInSupport } from "./sign-in-support";
 import { usePortal } from "@/providers/portal-provider";
 import type { DemoLoginOutcome } from "@/services/portal/contracts";
 
@@ -132,18 +131,7 @@ export function DemoLogin() {
           </button>
         </form>
 
-        <div className="mt-6 space-y-3 border-t border-(--line) pt-5 text-sm leading-6 text-(--body)">
-          <p>
-            <strong className="font-semibold text-(--strong)">Need access or lost your credentials?</strong>{" "}
-            Accounts are provisioned by the organizers. Email{" "}
-            <a className="link wrap-anywhere" href={`mailto:${competition.contact}`}>{competition.contact}</a>{" "}
-            for help.
-          </p>
-          <Link href="/" className="link inline-flex min-h-11 items-center gap-2">
-            <ArrowLeft size={16} aria-hidden="true" />
-            Return to the public site
-          </Link>
-        </div>
+        <SignInSupport />
       </section>
 
       <aside aria-labelledby="demo-controls-heading" className="space-y-6 border-t border-dashed border-(--line) pt-8 lg:col-span-6 lg:border-t-0 lg:pt-0">

@@ -11,3 +11,10 @@ next-env.d.ts
 .DS_Store
 
 .next-demo/
+
+.wrangler/
+.local-auth/
+.dev.vars*
+!.dev.vars.example
+.next-backend/
+backend/bindings.generated.d.ts

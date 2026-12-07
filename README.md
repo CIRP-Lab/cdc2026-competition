@@ -15,6 +15,10 @@ The development server binds to loopback. Open [127.0.0.1:3000](http://127.0.0.1
 
 Demo state stays in the current tab’s memory. Refresh or open a new tab to start over. Only appearance persists. The public build includes a portal information page and disables demo controls.
 
+## Local authentication backend
+
+For the persistent local portal, follow the [Phase 2B authentication handoff](docs/PHASE2B_AUTH_HANDOFF.md). The setup uses a loopback Cloudflare Worker and a simulated D1 database with six synthetic accounts.
+
 ## Build and verify
 
 | Command | Checks or output |
@@ -23,6 +27,7 @@ Demo state stays in the current tab’s memory. Refresh or open a new tab to sta
 | `npm run typecheck` | Next.js route types and strict TypeScript |
 | `npm run test:content` | Content and placeholder checks |
 | `npm run test:unit` | Content, portal service, and validation tests |
+| `npm run test:auth` | Isolated local D1, Worker authentication, and Chromium portal checks |
 | `npm run build` | Default public production build in `.next/` |
 | `npm run test:e2e` | Public route and demo-disabled checks. Run `npm run build` first. |
 | `npm run build:demo` | Explicitly enabled local preview build in `.next-demo/` |

@@ -1,0 +1,235 @@
+"use client";
+
+import { KeyRound, Loader2, LogIn } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Notice } from "@/components/ui/notice";
+import { StatusChip } from "@/components/ui/status-chip";
+import { authRequest, AuthRequestError } from "@/services/auth/client";
+import {
+  maximumPasswordLength, minimumPasswordLength, type AccountResponse, type LoginRequest, type PasswordChangeRequest,
+  type PortalAccount,
+} from "@/services/auth/contracts";
+import { AuthenticatedAccounts } from "./authenticated-accounts";
+import { PortalHeader } from "./portal-header";
+import { SignInSupport } from "./sign-in-support";
+
+type Session =
+  | { state: "loading" }
+  | { state: "signed-out"; message?: string }
+  | { state: "active"; account: PortalAccount }
+  | { state: "unavailable"; message: string };
+
+function SignIn({ busy, submit }: { busy: boolean; submit: (values: LoginRequest) => Promise<void> }) {
+  function handle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const password = event.currentTarget.elements.namedItem("password") as HTMLInputElement;
+    password.value = "";
+    void submit({ identifier: String(fields.get("identifier")), password: String(fields.get("password")) });
+  }
+  return (
+    <section aria-labelledby="signin-heading" className="card max-w-xl p-6 sm:p-8">
+      <h2 id="signin-heading" className="text-2xl font-semibold">Sign in to the competition portal</h2>
+      <form onSubmit={handle} className="mt-6 space-y-5" aria-busy={busy}>
+        <div className="space-y-1.5">
+          <label htmlFor="login-identifier" className="field-label">Account identifier</label>
+          <input id="login-identifier" name="identifier" className="field" autoComplete="username" autoCapitalize="none"
+            maxLength={32} spellCheck={false} required disabled={busy} />
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="login-password" className="field-label">Password</label>
+          <input id="login-password" name="password" className="field" type="password" autoComplete="current-password"
+            maxLength={maximumPasswordLength} required disabled={busy} />
+        </div>
+        <button className="btn btn-primary w-full" type="submit" disabled={busy}>
+          {busy ? <Loader2 size={16} aria-hidden="true" className="animate-spin" /> : <LogIn size={16} aria-hidden="true" />}
+          {busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      <SignInSupport />
+    </section>
+  );
+}
+
+function CredentialSettings({ required, busy, submit }: {
+  required: boolean; busy: boolean; submit: (values: PasswordChangeRequest) => Promise<void>;
+}) {
+  const [message, setMessage] = useState("");
+  function handle(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const currentPassword = String(fields.get("currentPassword"));
+    const newPassword = String(fields.get("newPassword"));
+    event.currentTarget.reset();
+    if (newPassword !== fields.get("confirmPassword")) {
+      setMessage("The two new passwords must match.");
+      return;
+    }
+    setMessage("");
+    void submit({ currentPassword, newPassword });
+  }
+  return (
+    <section aria-labelledby="password-heading" className="card max-w-xl space-y-5 p-6 sm:p-8">
+      <h2 id="password-heading" className="flex items-center gap-2 text-xl font-semibold">
+        <KeyRound size={18} aria-hidden="true" /> Change password
+      </h2>
+      {required && <Notice tone="warning">Change your temporary password to access the portal.</Notice>}
+      {message && <Notice tone="error" role="alert">{message}</Notice>}
+      <form onSubmit={handle} className="space-y-5" aria-busy={busy}>
+        {[
+          ["currentPassword", "Current password", "current-password"],
+          ["newPassword", "New password", "new-password"],
+          ["confirmPassword", "Confirm new password", "new-password"],
+        ].map(([name, label, autocomplete]) => (
+          <div key={name} className="space-y-1.5">
+            <label htmlFor={name} className="field-label">{label}</label>
+            <input id={name} name={name} autoComplete={autocomplete} type="password" className="field"
+              minLength={name === "currentPassword" ? undefined : minimumPasswordLength} maxLength={maximumPasswordLength}
+              required disabled={busy} />
+          </div>
+        ))}
+        <p className="hint">Use at least {minimumPasswordLength} characters.</p>
+        <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Change password"}</button>
+      </form>
+    </section>
+  );
+}
+
+const destination = (account: PortalAccount) => account.role === "organizer" ? "/admin" : "/dashboard";
+
+export function AuthenticatedPortal() {
+  const path = usePathname();
+  const router = useRouter();
+  const [session, setSession] = useState<Session>({ state: "loading" });
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ message: string; error: boolean }>();
+
+  const onError = useCallback((error: unknown) => {
+    if (!(error instanceof AuthRequestError)) return;
+    if (error.code === "AUTHENTICATION_REQUIRED" || error.code === "SESSION_EXPIRED") {
+      setSession({ state: "signed-out", message: error.code === "SESSION_EXPIRED" ? error.message : undefined });
+    } else {
+      setNotice({ message: error.message, error: true });
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    authRequest<AccountResponse>("/api/auth/session", { signal: controller.signal })
+      .then(({ account }) => setSession({ state: "active", account }))
+      .catch((error: AuthRequestError) => {
+        if (controller.signal.aborted) return;
+        if (error.code === "AUTHENTICATION_REQUIRED" || error.code === "SESSION_EXPIRED") {
+          setSession((current) => ({ state: "signed-out",
+            message: error.code === "SESSION_EXPIRED" ? error.message : current.state === "signed-out" ? current.message : undefined }));
+        } else {
+          setSession({ state: "unavailable", message: error.message });
+        }
+      });
+    return () => controller.abort();
+  }, [path]);
+
+  useEffect(() => {
+    if (session.state === "signed-out" && path !== "/login") router.replace("/login");
+    if (session.state !== "active") return;
+    const { account } = session;
+    if (account.mustChangePassword && path !== "/account") router.replace("/account");
+    else if (!account.mustChangePassword && (path === "/login" || path === "/portal")) router.replace(destination(account));
+  }, [path, router, session]);
+
+  async function login(values: LoginRequest) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const { account } = await authRequest<AccountResponse>("/api/auth/login", { method: "POST", body: values });
+      setSession({ state: "active", account });
+    } catch (error) { onError(error); }
+    finally { setBusy(false); }
+  }
+
+  async function changePassword(values: PasswordChangeRequest) {
+    if (busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      const { account } = await authRequest<AccountResponse>("/api/auth/change-password", { method: "POST", body: values });
+      setSession({ state: "active", account });
+      setNotice({ message: "Password changed.", error: false });
+      router.replace(destination(account));
+    } catch (error) { onError(error); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    if (busy) return;
+    setBusy(true);
+    setNotice(undefined);
+    try {
+      await authRequest("/api/auth/logout", { method: "POST" });
+      setSession({ state: "signed-out" });
+    } catch (error) { onError(error); }
+    finally { setBusy(false); }
+  }
+
+  const account = session.state === "active" ? session.account : null;
+  const admin = path === "/admin" || path === "/admin/accounts" || path === "/admin/submissions";
+  const settings = path === "/account" || account?.mustChangePassword;
+  const links = !account || account.mustChangePassword ? [] : [
+    { url: destination(account), label: "Dashboard" },
+    ...(account?.role === "organizer" ? [{ url: "/admin/accounts", label: "Account management" }] : []),
+    { url: "/account", label: "Account settings" },
+  ];
+  const submissionPage = path === "/submit" || path === "/admin/submissions";
+
+  return (
+    <div className="tone-navy min-h-[70svh]">
+      <div className="border-b border-(--line) bg-(--surface-strong)">
+        <p className="container-page py-3 text-sm">Local backend preview. Use only provisioned synthetic accounts.</p>
+      </div>
+      <div className="container-page space-y-6 py-10">
+        {account && (
+          <nav aria-label="Portal navigation" className="flex flex-wrap items-center gap-2">
+            {links.map(({ url, label }) => <Link key={url} href={url} aria-current={path === url ? "page" : undefined}
+              className="btn btn-quiet">{label}</Link>)}
+            <Link href="/" className="btn btn-quiet">Public site</Link>
+            <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void logout()}>Sign out</button>
+          </nav>
+        )}
+        {notice && <Notice tone={notice.error ? "error" : "success"} role={notice.error ? "alert" : "status"}>{notice.message}</Notice>}
+        {session.state === "loading" && <p role="status">Restoring session…</p>}
+        {session.state === "unavailable" && <Notice tone="error" role="alert">{session.message}</Notice>}
+        {session.state === "signed-out" && path === "/login" && (
+          <>
+            <PortalHeader title="Sign in" description="Use the account identifier and password provided by the organizers." />
+            {session.message && <Notice tone="warning" role="status">{session.message}</Notice>}
+            <SignIn busy={busy} submit={login} />
+          </>
+        )}
+        {account && settings && (
+          <>
+            <PortalHeader title="Account settings" description={`Signed in as ${account.displayName}.`} />
+            <CredentialSettings required={account.mustChangePassword} busy={busy} submit={changePassword} />
+          </>
+        )}
+        {account && !settings && admin && account.role !== "organizer" && <Notice tone="error" role="alert">Organizer access is required.</Notice>}
+        {account && !settings && admin && account.role === "organizer" && !submissionPage && (
+          <>
+            <PortalHeader title={path === "/admin/accounts" ? "Account management" : "Organizer dashboard"}
+              description={`Signed in as ${account.displayName}.`} />
+            <AuthenticatedAccounts self={account.id} onError={onError} />
+          </>
+        )}
+        {account && !settings && (path === "/dashboard" || submissionPage && (!admin || account.role === "organizer")) && (
+          <>
+            <PortalHeader title={submissionPage ? "Submissions" : "Team dashboard"} description={`Signed in as ${account.displayName}.`}
+              actions={account.team?.eligibility === "test" ? <StatusChip>Noncompetitive test team</StatusChip> : undefined} />
+            <Notice>Competition submissions are unavailable.</Notice>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

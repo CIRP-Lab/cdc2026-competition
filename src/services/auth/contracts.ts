@@ -1,0 +1,35 @@
+export type AccountRole = "team" | "organizer";
+export type TeamEligibility = "competition" | "test";
+
+export interface PortalAccount {
+  id: string;
+  identifier: string;
+  displayName: string;
+  role: AccountRole;
+  active: boolean;
+  mustChangePassword: boolean;
+  onboardingComplete: boolean;
+  team: { id: string; eligibility: TeamEligibility } | null;
+}
+
+export interface LoginRequest { identifier: string; password: string }
+export interface PasswordChangeRequest { currentPassword: string; newPassword: string }
+export interface StatusRequest { active: boolean }
+export interface AccountResponse { account: PortalAccount }
+export interface AccountListResponse { accounts: PortalAccount[] }
+export interface TemporaryPasswordResponse { temporaryPassword: string }
+
+export type AuthErrorCode =
+  | "INVALID_CREDENTIALS"
+  | "AUTHENTICATION_REQUIRED"
+  | "FORBIDDEN"
+  | "PASSWORD_CHANGE_REQUIRED"
+  | "SESSION_EXPIRED"
+  | "RATE_LIMITED"
+  | "INVALID_INPUT"
+  | "SERVICE_UNAVAILABLE"
+  | "NOT_FOUND";
+
+export interface AuthErrorResponse { error: { code: AuthErrorCode; message: string } }
+export const minimumPasswordLength = 15;
+export const maximumPasswordLength = 128;
