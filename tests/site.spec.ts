@@ -111,6 +111,14 @@ test("no page overflows horizontally at phone, tablet, and desktop widths", asyn
       await page.goto(path);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(0);
+      if (path === "/" && width === 320) {
+        const resultLinks = page.locator("#results").getByRole("list").getByRole("link");
+        await expect(resultLinks).toHaveCount(3);
+        for (const link of await resultLinks.all()) {
+          const rowOverflow = await link.evaluate((row) => row.scrollWidth - row.clientWidth);
+          expect(rowOverflow, "Overview leaderboard row at 320px").toBeLessThanOrEqual(0);
+        }
+      }
     }
   }
 });
