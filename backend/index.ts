@@ -9,6 +9,8 @@ import { accountById, accountByIdentifier, accountBySession, accountView, audit,
 import { absoluteSessionMs, configureAuth, type WorkerEnv } from "./auth";
 import { credentialEmail, hashPassword, temporaryPassword, verifyPassword } from "./credentials";
 import { ApiError, body, errorResponse, json } from "./http";
+import { activeActor, actorBindings, requireOrganizer, requireReady, type Principal } from "./authorization";
+import { matchProfileRoute, handleProfileRoute } from "./profile-routes";
 
 const password = z.string().min(1).max(maximumPasswordLength);
 const loginBody: z.ZodType<LoginRequest> = z.strictObject({
@@ -64,7 +66,7 @@ async function startSession(
   return json<AccountResponse>({ account: accountView(current) }, response.headers);
 }
 
-async function principal(auth: Auth, db: D1Database, headers: Headers) {
+async function principal(auth: Auth, db: D1Database, headers: Headers): Promise<Principal> {
   const session = await auth.api.getSession({ headers, returnHeaders: true });
   const identity = session.response;
   if (!identity) {
@@ -77,28 +79,6 @@ async function principal(auth: Auth, db: D1Database, headers: Headers) {
   }
   return { account: current, session: identity.session, headers: session.headers };
 }
-
-type Principal = Awaited<ReturnType<typeof principal>>;
-
-function requireReady(actor: Principal) {
-  if (actor.account.mustChangePassword) throw new ApiError("PASSWORD_CHANGE_REQUIRED", actor.headers);
-}
-
-function requireOrganizer(actor: Principal) {
-  requireReady(actor);
-  if (actor.account.role !== "organizer") throw new ApiError("FORBIDDEN", actor.headers);
-}
-
-// Used for mutations after expensive password work and to reject concurrently revoked sessions.
-const activeActor = `EXISTS (
-  SELECT 1 FROM portal_account p JOIN "session" s ON s.userId = p.user_id
-  WHERE p.user_id = ? AND p.active = 1 AND p.credential_version = ?
-    AND s.token = ? AND s.expiresAt > ? AND s.createdAt > ?
-)`;
-const actorBindings = (actor: Principal) => [
-  actor.account.id, actor.account.version, actor.session.token, new Date().toISOString(),
-  new Date(Date.now() - absoluteSessionMs).toISOString(),
-];
 
 async function changePassword(request: Request, auth: Auth, db: D1Database, actor: Principal) {
   const { currentPassword, newPassword } = await body(request, changeBody);
@@ -180,7 +160,8 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   const authAction = (method === "GET" && (path === "/api/auth/session" || path === "/api/me" || path === "/api/admin/accounts"))
     || (method === "POST" && (path === "/api/auth/logout" || path === "/api/auth/change-password"));
   const action = accountAction.exec(path);
-  if (!authAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
+  const profileAction = matchProfileRoute(method, path);
+  if (!authAction && !profileAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
     (method === "PATCH" && action[2] === "status")))) throw new ApiError("NOT_FOUND");
 
   const actor = await principal(auth, db, headers);
@@ -194,6 +175,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   if (path === "/api/auth/change-password") return changePassword(request, auth, db, actor);
 
   requireReady(actor);
+  if (profileAction) return handleProfileRoute(request, env, actor, profileAction);
   if (path === "/api/me") return json<AccountResponse>({ account: accountView(actor.account) }, actor.headers);
   requireOrganizer(actor);
   if (!action) return json<AccountListResponse>({ accounts: await listAccounts(db) }, actor.headers);

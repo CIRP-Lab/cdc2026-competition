@@ -28,7 +28,10 @@ export type AuthErrorCode =
   | "RATE_LIMITED"
   | "INVALID_INPUT"
   | "SERVICE_UNAVAILABLE"
-  | "NOT_FOUND";
+  | "NOT_FOUND"
+  | "PROFILE_CONFLICT"
+  | "INVALID_PHOTO"
+  | "PHOTO_TOO_LARGE";
 
 export interface AuthErrorResponse { error: { code: AuthErrorCode; message: string } }
 export const minimumPasswordLength = 15;

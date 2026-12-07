@@ -2,6 +2,7 @@ import type { AuthErrorCode, AuthErrorResponse } from "../src/services/auth/cont
 import type { ZodType } from "zod";
 
 const commonHeaders = {
+  "Cross-Origin-Resource-Policy": "same-origin",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -16,7 +17,10 @@ const errors = {
   PASSWORD_CHANGE_REQUIRED: [403, "Change the temporary password to continue."],
   RATE_LIMITED: [429, "Too many attempts. Wait a few minutes before trying again."],
   INVALID_INPUT: [400, "Check the information entered and try again."],
-  NOT_FOUND: [404, "This API route or account was not found."],
+  NOT_FOUND: [404, "This API route or resource was not found."],
+  PROFILE_CONFLICT: [409, "The profile changed in another request. Reload the profile and try again."],
+  INVALID_PHOTO: [415, "Choose a valid JPEG or PNG within the photo dimensions shown."],
+  PHOTO_TOO_LARGE: [413, "The photo exceeds the local upload size limit."],
   SERVICE_UNAVAILABLE: [503, "Authentication is temporarily unavailable."],
 } as const satisfies Record<AuthErrorCode, readonly [number, string]>;
 
@@ -39,12 +43,17 @@ export function errorResponse(error: unknown): Response {
     handled.authHeaders, errors[handled.code][0]);
 }
 
-export async function body<T>(request: Request, schema: ZodType<T>): Promise<T> {
-  const limit = 4096;
-  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json" ||
-      !request.body || Number(request.headers.get("content-length")) > limit) {
-    throw new ApiError("INVALID_INPUT");
-  }
+export function privateImage(bytes: ReadableStream, type: string, authHeaders: Headers): Response {
+  const headers = new Headers({ ...commonHeaders, "Content-Type": type });
+  for (const cookie of authHeaders.getSetCookie()) headers.append("Set-Cookie", cookie);
+  return new Response(bytes, { headers });
+}
+
+export async function readBytes(
+  request: Request, limit: number, tooLarge: AuthErrorCode = "INVALID_INPUT",
+): Promise<Uint8Array> {
+  if (!request.body) throw new ApiError("INVALID_INPUT");
+  if (Number(request.headers.get("content-length")) > limit) throw new ApiError(tooLarge);
   const reader = request.body.getReader();
   let size = 0;
   const chunks: Uint8Array[] = [];
@@ -53,13 +62,21 @@ export async function body<T>(request: Request, schema: ZodType<T>): Promise<T> 
     if (done) break;
     size += value.byteLength;
     if (size > limit) {
-      await reader.cancel();
-      throw new ApiError("INVALID_INPUT");
+      await reader.cancel().catch(() => {});
+      throw new ApiError(tooLarge);
     }
     chunks.push(value);
   }
+  return Buffer.concat(chunks, size);
+}
+
+export async function body<T>(request: Request, schema: ZodType<T>, limit = 4096): Promise<T> {
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new ApiError("INVALID_INPUT");
+  }
+  const bytes = await readBytes(request, limit);
   try {
-    return schema.parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    return schema.parse(JSON.parse(new TextDecoder().decode(bytes)));
   } catch {
     throw new ApiError("INVALID_INPUT");
   }

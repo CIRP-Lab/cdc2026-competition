@@ -31,6 +31,7 @@
     "test:auth": "node --import tsx --test tests/auth.integration.ts"
   },
   "dependencies": {
+    "@cf-wasm/photon": "0.4.0",
     "better-auth": "1.7.29",
     "lucide-react": "^0.577.0",
     "next": "16.5.0",

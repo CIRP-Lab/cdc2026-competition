@@ -14,6 +14,8 @@ import {
 import { AuthenticatedAccounts } from "./authenticated-accounts";
 import { PortalHeader } from "./portal-header";
 import { SignInSupport } from "./sign-in-support";
+import { TeamProfileEditor } from "./team-profile-editor";
+import type { TeamProfile } from "@/services/profile/contracts";
 
 type Session =
   | { state: "loading" }
@@ -98,6 +100,8 @@ function CredentialSettings({ required, busy, submit }: {
 }
 
 const destination = (account: PortalAccount) => account.role === "organizer" ? "/admin" : "/dashboard";
+const needsProfile = (account: PortalAccount) => account.role === "team" && !account.onboardingComplete;
+const landing = (account: PortalAccount) => account.mustChangePassword || needsProfile(account) ? "/account" : destination(account);
 
 export function AuthenticatedPortal() {
   const path = usePathname();
@@ -136,7 +140,7 @@ export function AuthenticatedPortal() {
     if (session.state !== "active") return;
     const { account } = session;
     if (account.mustChangePassword && path !== "/account") router.replace("/account");
-    else if (!account.mustChangePassword && (path === "/login" || path === "/portal")) router.replace(destination(account));
+    else if (path === "/login" || path === "/portal" || path === "/dashboard" && needsProfile(account)) router.replace(landing(account));
   }, [path, router, session]);
 
   async function login(values: LoginRequest) {
@@ -158,7 +162,9 @@ export function AuthenticatedPortal() {
       const { account } = await authRequest<AccountResponse>("/api/auth/change-password", { method: "POST", body: values });
       setSession({ state: "active", account });
       setNotice({ message: "Password changed.", error: false });
-      router.replace(destination(account));
+      if (session.state === "active" && session.account.mustChangePassword && path !== landing(account)) {
+        router.replace(landing(account));
+      }
     } catch (error) { onError(error); }
     finally { setBusy(false); }
   }
@@ -174,9 +180,14 @@ export function AuthenticatedPortal() {
     finally { setBusy(false); }
   }
 
+  const profileSaved = useCallback((profile: TeamProfile) => setSession((current) =>
+    current.state === "active" && current.account.team?.id === profile.id
+      ? { state: "active", account: { ...current.account, displayName: profile.displayName, onboardingComplete: profile.onboardingComplete } }
+      : current), []);
+
   const account = session.state === "active" ? session.account : null;
   const admin = path === "/admin" || path === "/admin/accounts" || path === "/admin/submissions";
-  const settings = path === "/account" || account?.mustChangePassword;
+  const settings = path === "/account" || account?.mustChangePassword || (path === "/dashboard" && account && needsProfile(account));
   const links = !account || account.mustChangePassword ? [] : [
     { url: destination(account), label: "Dashboard" },
     ...(account?.role === "organizer" ? [{ url: "/admin/accounts", label: "Account management" }] : []),
@@ -210,7 +221,12 @@ export function AuthenticatedPortal() {
         )}
         {account && settings && (
           <>
-            <PortalHeader title="Account settings" description={`Signed in as ${account.displayName}.`} />
+            <PortalHeader title={account.mustChangePassword || !needsProfile(account) ? "Account settings" : "Team onboarding"}
+              description={`Signed in as ${account.displayName}.`} />
+            <p className="text-sm text-(--body)">Login identifier <span className="font-mono font-medium">{account.identifier}</span></p>
+            {!account.mustChangePassword && account.role === "team" && (
+              <TeamProfileEditor key={account.id} onSaved={profileSaved} onSessionError={onError} />
+            )}
             <CredentialSettings required={account.mustChangePassword} busy={busy} submit={changePassword} />
           </>
         )}

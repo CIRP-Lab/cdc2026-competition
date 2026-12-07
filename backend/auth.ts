@@ -1,10 +1,13 @@
-import type { D1Database } from "@cloudflare/workers-types";
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { betterAuth } from "better-auth";
 import { maximumPasswordLength, minimumPasswordLength } from "../src/services/auth/contracts";
 import { hashPassword, verifyPassword } from "./credentials";
 
 export interface WorkerEnv {
   DB: D1Database;
+  PHOTOS: R2Bucket;
+  PHOTO_MAX_BYTES?: string;
+  PHOTO_RETENTION_SECONDS?: string;
   AUTH_ORIGIN: string;
   AUTH_LOCAL: string;
   AUTH_SECRET: string;
