@@ -13,6 +13,7 @@ const scenarioDescriptions: Record<DemoScenario, string> = {
   "deadline-passed": "Teams see that the simulated deadline has passed.",
   "resubmission-unavailable": "A team cannot add a second batch for a task it already submitted.",
   "upload-failure": "The simulated transfer fails and files stay selected.",
+  "validation-failure": "The demo rejects valid JSON to rehearse a format-validation error.",
   "validation-pending": "New batches show validation as pending.",
   "evaluation-pending": "New batches show evaluation as pending.",
 };

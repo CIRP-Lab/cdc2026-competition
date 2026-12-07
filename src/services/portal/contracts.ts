@@ -3,7 +3,7 @@ import type {
 } from "../../types/portal";
 
 export const demoScenarios = [
-  "normal", "deadline-passed", "resubmission-unavailable", "upload-failure", "validation-pending", "evaluation-pending",
+  "normal", "deadline-passed", "resubmission-unavailable", "upload-failure", "validation-failure", "validation-pending", "evaluation-pending",
 ] as const;
 export type DemoScenario = (typeof demoScenarios)[number];
 
@@ -46,7 +46,7 @@ export interface FileIssue {
 export type UnavailableReason = "access-denied" | "session-expired" | "submissions-closed" | "deadline-passed" | "resubmission-unavailable";
 
 export type SubmissionIssue = UnavailableReason |
-  "session-changed" | "acknowledgement-required" | "invalid-task" | "no-files" | "invalid-files" | "invalid-file-count" | "retained-limit" | "upload-failure";
+  "session-changed" | "acknowledgement-required" | "invalid-task" | "no-files" | "invalid-files" | "invalid-file-count" | "retained-limit" | "upload-failure" | "validation-failure";
 
 export type SubmissionAvailability =
   | { readonly state: "available" }

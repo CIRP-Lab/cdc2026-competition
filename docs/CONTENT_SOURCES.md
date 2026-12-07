@@ -14,7 +14,7 @@ The fish-tracking COCO tools repository is linked from Resources as a public tec
 
 One public NOAA photograph (parrotfish, Guam) illustrates an underwater environment on the Challenge page and remains credited. The task diagrams and hero graphic are original SVG. [Asset guide](ASSET_GUIDE.md)
 
-Inter is bundled from the original project’s v4.1 release. Its SIL Open Font License 1.1 is stored with the font in `src/app/fonts/Inter-LICENSE.txt`. [Inter v4.1 source and license](https://github.com/rsms/inter/tree/v4.1)
+Inter is bundled from the original project’s v4.1 release. The public build distributes the copyright notice and SIL Open Font License 1.1 with the webfont in `public/Inter-LICENSE.txt`. [Inter v4.1 source and license](https://github.com/rsms/inter/tree/v4.1)
 
 ## Organizer profile and conference link
 

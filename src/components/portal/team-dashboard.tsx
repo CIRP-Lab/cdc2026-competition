@@ -14,6 +14,7 @@ const scenarioNotice: Record<string, string> = {
   "deadline-passed": "Simulated scenario: the deadline has passed, so new batches are unavailable.",
   "resubmission-unavailable": "Simulated scenario: a second batch for a task you already submitted is unavailable.",
   "upload-failure": "Simulated scenario: transfers fail, and files stay selected for a retry.",
+  "validation-failure": "Simulated scenario: format validation rejects new batches.",
   "validation-pending": "Simulated scenario: new batches show validation as pending.",
   "evaluation-pending": "Simulated scenario: new batches show evaluation as pending.",
 };

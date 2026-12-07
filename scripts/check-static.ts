@@ -14,11 +14,15 @@ const contentTypes: Readonly<Record<string, string>> = {
 
 async function main() {
   assert.ok(existsSync(path.join(root, ".nojekyll")), "Missing .nojekyll in the export");
-  const staticAssets = path.join(root, "_next", "static");
-  for (const filename of readdirSync(staticAssets, { encoding: "utf8", recursive: true })) {
-    if (!filename.endsWith(".js")) continue;
-    const content = readFileSync(path.join(staticAssets, filename), "utf8");
-    assert.ok(!/Invented detection example|Demo Test Account|Sign in to the competition portal/.test(content), filename);
+  assert.match(readFileSync(path.join(root, "Inter-LICENSE.txt"), "utf8"), /Copyright.*The Inter Project Authors/);
+  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
+    const filename = path.join(entry.parentPath, entry.name);
+    assert.ok(!entry.isSymbolicLink(), `Unexpected symlink in the export: ${filename}`);
+    assert.ok(!entry.name.startsWith(".") || filename === path.join(root, ".nojekyll"), `Unexpected hidden path: ${filename}`);
+    if (!entry.isFile() || !/\.(html|txt|css|js)$/.test(entry.name)) continue;
+    const content = readFileSync(filename, "utf8");
+    assert.ok(!/Invented (detection|tracking|prediction) example|Demo Test Account|demo-team-\d+|Confirm demo submission|Synthetic JSON inspection|Simulated format validation failed/i.test(content), `Demo content in ${filename}`);
+    assert.ok(!/PH-(?:[A-Z]+-)+\d+|lorem ipsum|drive\.google\.com|docs\.google\.com/i.test(content), `Placeholder or private resource in ${filename}`);
   }
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -44,7 +48,25 @@ async function main() {
     try {
       const page = await browser.newPage();
       const errors: string[] = [];
+      const loadedAssets = new Set<string>();
       page.on("pageerror", (error) => errors.push(error.message));
+      page.on("response", (response) => {
+        const { origin: responseOrigin, pathname } = new URL(response.url());
+        if (responseOrigin !== origin || !pathname.includes("/_next/")) return;
+        if (!pathname.startsWith(`${basePath}/_next/`) || response.status() >= 400) {
+          errors.push(`${response.status()} ${pathname}`);
+        } else {
+          loadedAssets.add(path.extname(pathname));
+        }
+      });
+
+      for (const [route, heading] of [
+        ["resources/", "Resources"],
+        ["leaderboard/", "Leaderboard"],
+      ]) {
+        assert.equal((await page.goto(`${site}/${route}`))?.status(), 200);
+        assert.equal(await page.getByRole("heading", { level: 1, name: heading }).isVisible(), true, route);
+      }
 
       assert.equal((await page.goto(`${site}/`))?.status(), 200);
       const main = page.getByRole("navigation", { name: "Main navigation" });
@@ -73,11 +95,18 @@ async function main() {
         assert.ok(!/Demo Test Account|Sign in to the competition portal|Confirm demo submission/.test(await response.text()), route);
       }
 
-      assert.equal((await page.goto(`${site}/missing-page/`))?.status(), 404);
+      for (const route of ["not-found/", "missing-page/"]) {
+        assert.equal((await page.goto(`${site}/${route}`))?.status(), 404, route);
+        assert.equal(await page.getByRole("heading", { level: 1, name: "Page not found" }).isVisible(), true, route);
+      }
       const back = page.getByRole("link", { name: "Back to the competition homepage" });
       assert.equal(await back.getAttribute("href"), `${basePath}/`);
       await back.click();
       await page.waitForURL(`${site}/`);
+      await page.evaluate(() => document.fonts.ready);
+      for (const extension of [".css", ".js", ".woff2"]) {
+        assert.ok(loadedAssets.has(extension), `No loaded ${extension} file under ${basePath || "/"}`);
+      }
       assert.deepEqual(errors, []);
       console.log(`Static pages, navigation, images, 404 and disabled demo verified at ${basePath || "/"}.`);
     } finally {

@@ -69,6 +69,26 @@ test("main navigation and the skip link work by keyboard", async ({ page }) => {
   );
 });
 
+test("public navigation keeps the active page in sync with browser history", async ({ page }) => {
+  await page.goto("/");
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
+  const overview = navigation.getByRole("link", { name: "Overview", exact: true });
+  const challenge = navigation.getByRole("link", { name: "Challenge", exact: true });
+  const resources = navigation.getByRole("link", { name: "Resources", exact: true });
+  await expect(overview).toHaveAttribute("aria-current", "page");
+  await challenge.click();
+  await expect(challenge).toHaveAttribute("aria-current", "page");
+  await resources.click();
+  await expect(resources).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveURL("/challenge");
+  await expect(challenge).toHaveAttribute("aria-current", "page");
+  await page.goForward();
+  await expect(page).toHaveURL("/resources");
+  await expect(resources).toHaveAttribute("aria-current", "page");
+  await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1);
+});
+
 test("the mobile menu opens, lists every destination, and closes with Escape", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -173,6 +193,19 @@ test("a malformed leaderboard fragment leaves the default task available", async
   await page.getByRole("tab", { name: "Tracking" }).click();
   await expect(page.getByRole("region", { name: "Tracking" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("leaderboard restores the task as the URL fragment changes through browser history", async ({ page }) => {
+  await page.goto("/leaderboard");
+  const detection = page.getByRole("tab", { name: "Detection", exact: true });
+  const tracking = page.getByRole("tab", { name: "Tracking", exact: true });
+  await expect(detection).toHaveAttribute("aria-selected", "true");
+  await page.evaluate(() => { window.location.hash = "tracking"; });
+  await expect(tracking).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(detection).toHaveAttribute("aria-selected", "true");
+  await page.goForward();
+  await expect(tracking).toHaveAttribute("aria-selected", "true");
 });
 
 test("default production has no active portal entry or upload controls", async ({ page }) => {

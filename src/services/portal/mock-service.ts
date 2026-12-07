@@ -260,6 +260,7 @@ export function createMockPortalService(limits: PortalLimits = demoLimits, optio
       if (fileIssues.length) return { ok: false, code: "invalid-files", message: batchRejected, files: fileIssues };
       if (retainedBytes + batchBytes > limits.maxRetainedBytes) return retainedLimit();
       if (scenario === "upload-failure") return rejection("upload-failure", "The simulated transfer failed. Your files remain selected so you can retry.");
+      if (scenario === "validation-failure") return rejection("validation-failure", "Simulated format validation failed. No files were recorded. Your selection is available for a retry.");
 
       const batchId = `demo-batch-${++idSequence}`;
       const submittedAt = new Date().toISOString();

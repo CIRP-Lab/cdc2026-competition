@@ -16,7 +16,7 @@ export function LeaderboardTabs({ items }: { items: readonly TabItem[] }) {
   useEffect(() => {
     const fromHash = () => {
       const id = window.location.hash.slice(1);
-      if (items.some((item) => item.id === id)) setActive(id);
+      setActive(items.find((item) => item.id === id)?.id ?? items[0]?.id);
     };
     fromHash();
     window.addEventListener("hashchange", fromHash);

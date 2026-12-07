@@ -188,12 +188,16 @@ function LoginInformation({ service }: { service: PortalService }) {
     };
     setErrors(found);
     setCredMessage(null);
-    if (found.current || found.next || found.confirm) return;
-
     // The typed values never reach the service. The selected scenario decides the simulated outcome.
     setCurrent("");
     setNext("");
     setConfirm("");
+    if (found.current || found.next || found.confirm) {
+      const field = found.current ? "current-password" : found.next ? "new-password" : "confirm-password";
+      event.currentTarget.querySelector<HTMLInputElement>(`#${field}`)?.focus();
+      return;
+    }
+
     const result = service.simulateCredentialChange(outcome);
     setCredMessage(result.ok
       ? { tone: "success", text: "Simulated password change complete. No password was stored or sent." }
@@ -230,7 +234,7 @@ function LoginInformation({ service }: { service: PortalService }) {
           ] as const).map(([id, label, value, setValue, error]) => (
             <div key={id} className="space-y-1.5">
               <label htmlFor={id} className="field-label">{label}</label>
-              <input id={id} type="password" className="field" autoComplete="off" value={value}
+              <input id={id} type="password" className="field" required autoComplete="off" value={value}
                 aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined}
                 onChange={(event) => setValue(event.currentTarget.value)} />
               {error && <p id={`${id}-error`} className="text-sm text-(--error)">{error}</p>}
@@ -242,7 +246,7 @@ function LoginInformation({ service }: { service: PortalService }) {
               <option value="success">Password change succeeds</option>
               <option value="failure">Password change fails</option>
             </select>
-            <p className="hint">Demonstration control. Nothing typed above is retained, and no password rules are enforced.</p>
+            <p className="hint">Use invented text. All password fields clear after each attempt.</p>
           </div>
           <button type="submit" className="btn btn-primary">Change password</button>
           {credMessage && <Notice tone={credMessage.tone} role={credMessage.tone === "error" ? "alert" : "status"}>{credMessage.text}</Notice>}

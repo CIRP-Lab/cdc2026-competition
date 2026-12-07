@@ -1,0 +1,64 @@
+name: Build public GitHub Pages preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified artifact to CIRP-Lab GitHub Pages
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CDC_APP_MODE: public
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build and verify the public export
+        run: |
+          repository_name=${GITHUB_REPOSITORY#*/}
+          export CDC_BASE_PATH="/$repository_name"
+          if [[ "${repository_name,,}" == "${GITHUB_REPOSITORY_OWNER,,}.github.io" ]]; then
+            export CDC_BASE_PATH=""
+          fi
+          npm run build:static
+          npm run test:static
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: out
+          include-hidden-files: true
+
+  deploy:
+    if: inputs.publish && github.ref == 'refs/heads/main' && github.repository_owner == 'CIRP-Lab'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy the verified artifact
+        id: pages
+        uses: actions/deploy-pages@v5

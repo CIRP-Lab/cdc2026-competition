@@ -45,6 +45,7 @@ export function DemoLogin() {
       identifier: identifier.trim() ? undefined : "Enter your account identifier.",
       password: password ? undefined : "Enter your password.",
     };
+    setPassword("");
     setFieldErrors(errors);
     setFormError("");
     if (errors.identifier || errors.password) {
@@ -53,9 +54,8 @@ export function DemoLogin() {
     }
 
     setBusy(true);
-    // A short pause lets the loading state be seen. The password is discarded before the service is called.
+    // A short pause lets the loading state be seen.
     timer.current = setTimeout(() => {
-      setPassword("");
       const result = service.simulateLogin(identifier.trim(), outcome);
       setBusy(false);
       if (!result.ok) {
@@ -72,7 +72,7 @@ export function DemoLogin() {
         <p className="eyebrow">Simulated authentication</p>
         <h2 id="signin-heading" className="mt-2 text-2xl font-semibold">Sign in to the competition portal</h2>
         <p className="mt-2 text-[15px] leading-7 text-(--body)">
-          Use the account details provided by the organizers. This local demonstration accepts only the synthetic accounts listed on the right.
+          Choose a synthetic account from the demonstration controls. Use invented text for the simulated password.
         </p>
 
         {session.sessionState === "expired" && !formError && (
@@ -85,6 +85,7 @@ export function DemoLogin() {
             <label htmlFor="login-identifier" className="field-label">Account identifier</label>
             <input
               id="login-identifier"
+              required
               ref={identifierRef}
               className="field"
               list="demo-accounts"
@@ -111,6 +112,7 @@ export function DemoLogin() {
               id="login-password"
               ref={passwordRef}
               type="password"
+              required
               className="field"
               autoComplete="off"
               value={password}

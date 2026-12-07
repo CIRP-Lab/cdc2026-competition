@@ -125,8 +125,7 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
         </div>
       </div>
 
-      {open && (
-        <nav id="mobile-menu" aria-label="Mobile navigation" className="border-t border-(--line) bg-(--page) lg:hidden">
+        <nav id="mobile-menu" aria-label="Mobile navigation" hidden={!open} className="border-t border-(--line) bg-(--page) lg:hidden">
           <ul className="container-page space-y-1 py-4">
             {links.map(({ label, href }) => {
               const current = isCurrent(pathname, href);
@@ -154,7 +153,6 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
             </li>
           </ul>
         </nav>
-      )}
     </header>
   );
 }

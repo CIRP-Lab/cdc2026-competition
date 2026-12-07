@@ -66,6 +66,7 @@ function describeState(args: {
   if (result && !result.ok) {
     if (result.code === "no-files") return { label: "Missing files", tone: "error", icon: <AlertTriangle size={16} aria-hidden="true" />, detail: "Add at least one JSON file before confirming." };
     if (result.code === "upload-failure") return { label: "Upload failed", tone: "error", icon: <XCircle size={16} aria-hidden="true" />, detail: "Nothing was recorded. Your files are still selected, so you can retry." };
+    if (result.code === "validation-failure") return { label: "Format validation failed", tone: "error", icon: <XCircle size={16} aria-hidden="true" />, detail: "The demo rejected this batch after reading the files." };
     if (result.code === "invalid-files") {
       const codes = new Set((result.files ?? []).map(({ code }) => code));
       const label = codes.has("invalid-json") ? "Invalid JSON" : codes.has("file-too-large") ? "Oversized file" : "Invalid format";

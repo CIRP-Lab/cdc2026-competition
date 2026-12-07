@@ -52,6 +52,31 @@ test("one entry navigates from the public site to the selector and guards role r
   await expect(page.getByRole("heading", { name: "Demo organizer dashboard" })).toBeVisible();
 });
 
+test("portal history preserves the active route and still enforces the current role", async ({ page }) => {
+  await page.goto("/portal");
+  await enterIdentity(page, organizer);
+  const navigation = page.getByRole("navigation", { name: "Portal navigation" });
+  const accounts = navigation.getByRole("link", { name: "Account management" });
+  await accounts.click();
+  await expect(page).toHaveURL("/admin/accounts");
+  await expect(accounts).toHaveAttribute("aria-current", "page");
+
+  await page.getByLabel("Quick switch identity").selectOption("demo-team-03");
+  await expect(page).toHaveURL("/dashboard");
+  const dashboard = navigation.getByRole("link", { name: "Dashboard", exact: true });
+  await expect(dashboard).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).toHaveURL("/admin/accounts");
+  await expect(page.getByRole("heading", { name: "Select a demo organizer" })).toBeVisible();
+  await expect(accounts).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Reset test account", exact: true })).toHaveCount(0);
+
+  await page.goForward();
+  await expect(dashboard).toHaveAttribute("aria-current", "page");
+  await navigation.getByRole("link", { name: "Public site", exact: true }).click();
+  await expect(page).toHaveURL("/");
+});
+
 test("team uploads reach the same organizer store across task, identity, and public navigation", async ({ page }) => {
   await page.goto("/portal");
   await enterIdentity(page, team);
@@ -60,6 +85,8 @@ test("team uploads reach the same organizer store across task, identity, and pub
   await expect(detection.input).toBeDisabled();
   await expect(detection.example).toBeDisabled();
   await acknowledge(page);
+  await detection.confirm.click();
+  await expect(detection.section.getByRole("alert")).toContainText("Select at least one synthetic JSON file.");
 
   await detection.input.setInputFiles([
     syntheticJson("synthetic-detection-one.json"),
@@ -69,16 +96,23 @@ test("team uploads reach the same organizer store across task, identity, and pub
   await detection.confirm.click();
   await expect(detection.section.getByText("2 files recorded locally.")).toBeVisible();
 
-  for (const label of ["Fish tracking", "Motion prediction"]) {
-    const upload = taskUpload(page, label);
-    await upload.example.click();
-    await upload.confirm.click();
-    await expect(upload.section.getByText(/Demo receipt demo-batch-/)).toBeVisible();
-  }
+  const tracking = taskUpload(page, "Fish tracking");
+  await tracking.input.setInputFiles([
+    syntheticJson("synthetic-tracking-one.json"),
+    syntheticJson("synthetic-tracking-two.json"),
+  ]);
+  await tracking.confirm.click();
+  await expect(tracking.section.getByText("2 files recorded locally.")).toBeVisible();
+  const prediction = taskUpload(page, "Motion prediction");
+  await prediction.example.click();
+  await prediction.confirm.click();
+  await expect(prediction.section.getByText(/Demo receipt demo-batch-/)).toBeVisible();
 
   await page.getByRole("link", { name: "Back to team dashboard" }).click();
-  await expect(page.getByRole("list", { name: "Submission batches" }).getByRole("listitem")).toHaveCount(3);
-  await page.getByText("Show all 2 files").click();
+  await page.getByLabel("Appearance").selectOption("Light");
+  const batches = page.getByRole("list", { name: "Submission batches" }).getByRole("listitem");
+  await expect(batches).toHaveCount(3);
+  await batches.filter({ hasText: "Fish detection" }).getByText("Show all 2 files").click();
   await expect(page.getByText("synthetic-detection-one.json")).toBeVisible();
 
   await switchIdentity(page, "Demo Team 02");
@@ -88,20 +122,23 @@ test("team uploads reach the same organizer store across task, identity, and pub
   await expect(page.getByRole("rowheader", { name: /^Demo Team/ })).toHaveCount(4);
   await expect(page.getByRole("list", { name: "Most recent batches" }).getByRole("listitem")).toHaveCount(3);
   await page.getByRole("navigation", { name: "Portal navigation" }).getByRole("link", { name: "Submission management" }).click();
-  await expect(page.getByText("4 matching files in 3 batches")).toBeVisible();
+  await expect(page.getByText("5 matching files in 3 batches")).toBeVisible();
 
   await page.getByLabel("Filter by team").selectOption("demo-team-02");
   await expect(page.getByText("0 matching files")).toBeVisible();
   await page.getByLabel("Filter by team").selectOption("demo-team-01");
   await page.getByLabel("Filter by task").selectOption("tracking");
-  await expect(page.getByText("1 matching file")).toBeVisible();
-  await page.getByRole("button", { name: /^Inspect synthetic-tracking.json/ }).click();
+  await expect(page.getByText("2 matching files")).toBeVisible();
+  const inspect = page.getByRole("button", { name: /^Inspect synthetic-tracking-one.json/ });
+  await inspect.click();
   const dialog = page.getByRole("dialog", { name: "Synthetic JSON inspection" });
-  await expect(dialog.getByText(/Invented tracking example/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Close inspection" }).click();
+  await expect(dialog.getByText(syntheticPayloadMarker, { exact: false })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close inspection" })).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+  await expect(inspect).toBeFocused();
   await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(page.getByText("4 matching files")).toBeVisible();
+  await expect(page.getByText("5 matching files")).toBeVisible();
 
   const mainNav = page.getByRole("navigation", { name: "Main navigation" });
   await mainNav.getByRole("link", { name: "Leaderboard", exact: true }).click();
@@ -309,8 +346,11 @@ test("simulated sign-in validates fields, shows errors and loading, and never ke
   await expect(page.getByRole("link", { name: "Return to the public site" })).toBeVisible();
   await expect(page.getByText(/Accounts are provisioned by the organizers/)).toBeVisible();
 
+  await page.getByLabel("Password", { exact: true }).fill("invented-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("Enter your account identifier.")).toBeVisible();
+  await expect(page.getByLabel("Account identifier")).toBeFocused();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
   await page.getByLabel("Account identifier").fill("demo-team-01");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("Enter your password.")).toBeVisible();
@@ -319,6 +359,7 @@ test("simulated sign-in validates fields, shows errors and loading, and never ke
   await page.getByLabel("Sign-in result").selectOption("failure");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Signing in…" })).toBeDisabled();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("sign-in failed");
   await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
 
@@ -360,6 +401,11 @@ test("synthetic login, profile settings, and the isolated test reset work across
   await page.getByLabel("Team name").fill("Synthetic Pelagic Team");
   await page.getByRole("button", { name: "Add member" }).click();
   await page.getByLabel("Member 1 name").fill("Synthetic Member");
+  await page.getByRole("button", { name: "Add member" }).click();
+  await page.getByLabel("Member 2 name").fill("Synthetic Temporary Member");
+  await page.getByLabel("Member 1 name").fill("Synthetic Member Updated");
+  await page.getByRole("button", { name: "Remove member 2" }).click();
+  await page.getByLabel(/Short biography/).fill("An invented team profile for QA.");
   await nav.getByRole("link", { name: "Dashboard" }).click();
   const leave = page.getByRole("dialog", { name: "Leave without saving?" });
   await expect(leave).toBeVisible();
@@ -373,6 +419,12 @@ test("synthetic login, profile settings, and the isolated test reset work across
   await page.getByLabel("Confirm new password", { exact: true }).fill("c");
   await page.getByRole("button", { name: "Change password", exact: true }).click();
   await expect(page.getByText("The confirmation does not match the new password.")).toBeVisible();
+  await expect(page.getByLabel("Confirm new password", { exact: true })).toBeFocused();
+  for (const name of ["Current password", "New password", "Confirm new password"]) {
+    await expect(page.getByLabel(name, { exact: true })).toHaveValue("");
+  }
+  await page.getByLabel("Current password", { exact: true }).fill("a");
+  await page.getByLabel("New password", { exact: true }).fill("b");
   await page.getByLabel("Confirm new password", { exact: true }).fill("b");
   await page.getByLabel("Simulated result").selectOption("failure");
   await page.getByRole("button", { name: "Change password", exact: true }).click();
@@ -398,6 +450,10 @@ test("synthetic login, profile settings, and the isolated test reset work across
   await expect(prediction.section.getByText(/Demo receipt/)).toBeVisible();
 
   await page.getByLabel("Quick switch identity").selectOption("demo-organizer");
+  await expect(page).toHaveURL("/admin");
+  const metrics = page.getByRole("region", { name: "Overview metrics" });
+  await expect(metrics.getByText("Competition batches", { exact: true }).locator("..").getByRole("definition")).toHaveText("1");
+  await expect(metrics.getByText("Competition files", { exact: true }).locator("..").getByRole("definition")).toHaveText("1");
   await nav.getByRole("link", { name: "Account management" }).click();
   await expect(page.getByRole("heading", { name: "Account management" })).toBeVisible();
   await page.getByRole("button", { name: "Reset test account", exact: true }).click();
@@ -410,7 +466,9 @@ test("synthetic login, profile settings, and the isolated test reset work across
   await page.getByLabel("Quick switch identity").selectOption("demo-team-01");
   await nav.getByRole("link", { name: "Account settings" }).click();
   await expect(page.getByLabel("Team name")).toHaveValue("Synthetic Pelagic Team");
-  await expect(page.getByLabel("Member 1 name")).toHaveValue("Synthetic Member");
+  await expect(page.getByLabel("Member 1 name")).toHaveValue("Synthetic Member Updated");
+  await expect(page.getByLabel("Member 2 name")).toHaveCount(0);
+  await expect(page.getByLabel(/Short biography/)).toHaveValue("An invented team profile for QA.");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Select a demo account" })).toBeVisible();
 });
@@ -450,7 +508,10 @@ test("each submission scenario produces a distinct, labeled state", async ({ pag
   const detection = taskUpload(page, "Fish detection");
   const expectations = [
     ["upload-failure", "Upload failed"],
-    ["validation-pending", "Submission recorded"],
+    ["validation-failure", "Format validation failed"],
+    ["validation-pending", "Demo validation pending."],
+    ["evaluation-pending", "Demo evaluation pending."],
+    ["resubmission-unavailable", "Resubmission unavailable"],
     ["deadline-passed", "Submissions closed"],
   ] as const;
 
@@ -458,13 +519,18 @@ test("each submission scenario produces a distinct, labeled state", async ({ pag
     await scenario.selectOption(value);
     await switchIdentity(page, team);
     await openTeamForm(page);
-    if (value === "deadline-passed") {
+    if (value === "deadline-passed" || value === "resubmission-unavailable") {
       await expect(detection.section.getByText(label).first()).toBeVisible();
     } else {
       await acknowledge(page);
       await detection.example.click();
       await detection.confirm.click();
       await expect(detection.section.getByText(label).first()).toBeVisible();
+      if (value === "validation-failure") {
+        await expect(detection.section.getByRole("alert")).toContainText("No files were recorded.");
+        await expect(detection.section.getByRole("list", { name: /Selected files/ }).getByRole("listitem")).toHaveCount(1);
+        await expect(detection.section.getByText("No batches recorded yet.")).toBeVisible();
+      }
     }
     await switchIdentity(page, organizer);
     await page.getByRole("navigation", { name: "Portal navigation" }).getByRole("link", { name: "Account management" }).click();

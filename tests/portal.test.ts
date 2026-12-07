@@ -170,6 +170,12 @@ test("the task policy and scenario controls expose typed batch outcomes", async 
   assert.equal(failed.code, "upload-failure");
   assert.equal(service.listTeamBatches().length, 0);
 
+  scenario("validation-failure");
+  const invalidFormat = await service.submitFiles(submission);
+  assert.ok(!invalidFormat.ok);
+  assert.equal(invalidFormat.code, "validation-failure");
+  assert.equal(service.listTeamBatches().length, 0);
+
   scenario("validation-pending");
   const review = await service.submitFiles(submission);
   assert.ok(review.ok);
