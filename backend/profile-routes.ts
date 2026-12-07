@@ -1,11 +1,12 @@
 import type { TeamListResponse, TeamProfileResponse } from "../src/services/profile/contracts";
 import type { WorkerEnv } from "./auth";
 import { requireOrganizer, type Principal } from "./authorization";
-import { ApiError, body, json, privateImage } from "./http";
+import { ApiError, body, json, privateFile } from "./http";
 import { normalizePhoto, photoUploadLimit } from "./image";
 import { cleanRetiredPhotos, currentPhoto, removePhoto, replacePhoto } from "./photos";
 import { listTeams, profileInput, readProfile, resetTestProfile, saveProfile } from "./profiles";
 import { r2Storage } from "./storage";
+import { cleanSubmissionObjects } from "./submission-uploads";
 
 type ProfileAction =
   | { kind: "profile" | "save" | "photo" | "upload" | "remove" | "list" | "reset-test" }
@@ -49,7 +50,7 @@ export async function handleProfileRoute(request: Request, env: WorkerEnv, actor
     if (!metadata) throw new ApiError("NOT_FOUND", actor.headers);
     const image = await store.get(metadata.object_key);
     if (!image) throw new ApiError("NOT_FOUND", actor.headers);
-    return privateImage(image, metadata.media_type, actor.headers);
+    return privateFile(image, metadata.media_type, actor.headers);
   }
 
   switch (action.kind) {
@@ -83,6 +84,7 @@ export async function handleProfileRoute(request: Request, env: WorkerEnv, actor
       requireOrganizer(actor);
       const teamId = await resetTestProfile(db, actor);
       await cleanRetiredPhotos(db, store, teamId, retention);
+      if (env.AUTH_LOCAL === "true" && env.SUBMISSIONS) await cleanSubmissionObjects(db, env.SUBMISSIONS, teamId).catch(() => {});
       return json<TeamProfileResponse>({ profile: await readProfile(db, teamId, limit) }, actor.headers);
     }
   }

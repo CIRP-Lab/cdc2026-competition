@@ -12,6 +12,7 @@ import {
   type PortalAccount,
 } from "@/services/auth/contracts";
 import { AuthenticatedAccounts } from "./authenticated-accounts";
+import { AuthenticatedSubmissions, OrganizerSubmissions } from "./authenticated-submissions";
 import { PortalHeader } from "./portal-header";
 import { SignInSupport } from "./sign-in-support";
 import { TeamProfileEditor } from "./team-profile-editor";
@@ -119,6 +120,14 @@ export function AuthenticatedPortal() {
     }
   }, []);
 
+  const onSubmissionSessionError = useCallback((error: unknown) => {
+    if (error instanceof AuthRequestError && ["SESSION_EXPIRED", "AUTHENTICATION_REQUIRED"].includes(error.code)) {
+      onError(error);
+      return true;
+    }
+    return false;
+  }, [onError]);
+
   useEffect(() => {
     const controller = new AbortController();
     authRequest<AccountResponse>("/api/auth/session", { signal: controller.signal })
@@ -191,6 +200,7 @@ export function AuthenticatedPortal() {
   const links = !account || account.mustChangePassword ? [] : [
     { url: destination(account), label: "Dashboard" },
     ...(account?.role === "organizer" ? [{ url: "/admin/accounts", label: "Account management" }] : []),
+    { url: account.role === "organizer" ? "/admin/submissions" : "/submit", label: "Submissions" },
     { url: "/account", label: "Account settings" },
   ];
   const submissionPage = path === "/submit" || path === "/admin/submissions";
@@ -238,13 +248,21 @@ export function AuthenticatedPortal() {
             <AuthenticatedAccounts self={account.id} onError={onError} />
           </>
         )}
-        {account && !settings && (path === "/dashboard" || submissionPage && (!admin || account.role === "organizer")) && (
+        {account && !settings && account.role === "team" && (path === "/dashboard" || path === "/submit") && (
           <>
-            <PortalHeader title={submissionPage ? "Submissions" : "Team dashboard"} description={`Signed in as ${account.displayName}.`}
+            <PortalHeader title={path === "/submit" ? "Submissions" : "Team dashboard"} description={`Signed in as ${account.displayName}.`}
               actions={account.team?.eligibility === "test" ? <StatusChip>Noncompetitive test team</StatusChip> : undefined} />
-            <Notice>Competition submissions are unavailable.</Notice>
+            {path === "/submit" ? <AuthenticatedSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
+              : <Link href="/submit" className="btn btn-primary">Upload files or review receipts</Link>}
           </>
         )}
+        {account && !settings && path === "/admin/submissions" && account.role === "organizer" && (
+          <>
+            <PortalHeader title="Submissions" description="Review finalized batches and retrieve private submission files." />
+            <OrganizerSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
+          </>
+        )}
+        {account && !settings && path === "/submit" && account.role !== "team" && <Notice tone="error" role="alert">Team access is required.</Notice>}
       </div>
     </div>
   );

@@ -108,7 +108,7 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
         setAccounts((items) => items?.map((item) => item.team?.id === profile.id
           ? { ...item, displayName: profile.displayName, onboardingComplete: profile.onboardingComplete }
           : item));
-        setNotice("The noncompetitive test profile was reset.");
+        setNotice("The noncompetitive test profile and submissions were reset.");
         dialog.current?.close();
       }
     } catch (error) {
@@ -187,7 +187,7 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
           ) : action?.kind === "inspect" ? (
             inspection ? <ProfileInspection profile={inspection} /> : <p role="status">Loading the private profile…</p>
           ) : action?.kind === "reset-profile" ? (
-            <Notice tone="warning">This clears the test team name, member list, biography, and photo and restarts its onboarding.</Notice>
+            <Notice tone="warning">This clears the test team name, member list, biography, photo, and submissions. The team will restart onboarding.</Notice>
           ) : <Notice tone="warning">{action?.account.displayName} will be signed out when access changes.</Notice>}
           <div className="flex flex-wrap gap-2">
             <button autoFocus type="button" className="btn btn-quiet" disabled={busy} onClick={() => dialog.current?.close()}>

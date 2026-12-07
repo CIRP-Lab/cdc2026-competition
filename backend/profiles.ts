@@ -115,11 +115,14 @@ export async function resetTestProfile(db: D1Database, actor: Principal) {
     db.prepare(`UPDATE team SET display_name = 'Demo Test Team', biography = '', updated_at = ?, profile_revision = ?
       WHERE id = ? AND eligibility = 'test' AND ${activeActor} RETURNING id`)
       .bind(now, revision, teamId, ...actorBindings(actor)),
+    audit(db, "test_team_profile_reset", actor.account.id, null, true),
     db.prepare(`DELETE FROM team_member WHERE team_id = ? AND ${revisionGuard}`).bind(teamId, teamId, revision),
     db.prepare(`DELETE FROM team_photo WHERE team_id = ? AND ${revisionGuard}`).bind(teamId, teamId, revision),
     db.prepare(`UPDATE portal_account SET onboarding_complete = 0, updated_at = ?
       WHERE team_id = ? AND ${revisionGuard}`).bind(now, teamId, teamId, revision),
-    audit(db, "test_team_profile_reset", actor.account.id, null, true),
+    db.prepare(`UPDATE submission_batch SET status = 'purged'
+      WHERE team_id = ? AND eligibility = 'test' AND status <> 'purged' AND ${revisionGuard}`)
+      .bind(teamId, teamId, revision),
   ]);
   if (updated.results.length !== 1) throw new ApiError("PROFILE_CONFLICT", actor.headers);
   return teamId;

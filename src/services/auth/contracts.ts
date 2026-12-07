@@ -31,7 +31,16 @@ export type AuthErrorCode =
   | "NOT_FOUND"
   | "PROFILE_CONFLICT"
   | "INVALID_PHOTO"
-  | "PHOTO_TOO_LARGE";
+  | "PHOTO_TOO_LARGE"
+  | "SUBMISSIONS_CLOSED"
+  | "SUBMISSION_CONFLICT"
+  | "SUBMISSION_LIMIT"
+  | "SUBMISSION_TOO_LARGE"
+  | "UNSUPPORTED_SUBMISSION_FILE"
+  | "INVALID_SUBMISSION_JSON"
+  | "SUBMISSION_INCOMPLETE"
+  | "UPLOAD_BUSY"
+  | "SUBMISSION_UNAVAILABLE";
 
 export interface AuthErrorResponse { error: { code: AuthErrorCode; message: string } }
 export const minimumPasswordLength = 15;

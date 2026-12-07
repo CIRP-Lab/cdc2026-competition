@@ -21,6 +21,15 @@ const errors = {
   PROFILE_CONFLICT: [409, "The profile changed in another request. Reload the profile and try again."],
   INVALID_PHOTO: [415, "Choose a valid JPEG or PNG within the photo dimensions shown."],
   PHOTO_TOO_LARGE: [413, "The photo exceeds the local upload size limit."],
+  SUBMISSIONS_CLOSED: [409, "This task is outside the submission window or is closed."],
+  SUBMISSION_CONFLICT: [409, "The draft changed, expired, or conflicts with an existing file or attempt. Refresh and try again."],
+  SUBMISSION_LIMIT: [409, "This selection exceeds the task, batch, or team storage limit."],
+  SUBMISSION_TOO_LARGE: [413, "The file exceeds the configured or selected byte length."],
+  UNSUPPORTED_SUBMISSION_FILE: [415, "The filename and file type must match an allowed format."],
+  INVALID_SUBMISSION_JSON: [422, "The file must contain valid UTF-8 JSON."],
+  SUBMISSION_INCOMPLETE: [409, "Every selected file must be stored and verified before you finalize."],
+  UPLOAD_BUSY: [409, "An upload is already active or the transfer limit is reached. Try again shortly."],
+  SUBMISSION_UNAVAILABLE: [503, "The submission service could not complete the operation. Try again."],
   SERVICE_UNAVAILABLE: [503, "Authentication is temporarily unavailable."],
 } as const satisfies Record<AuthErrorCode, readonly [number, string]>;
 
@@ -43,31 +52,41 @@ export function errorResponse(error: unknown): Response {
     handled.authHeaders, errors[handled.code][0]);
 }
 
-export function privateImage(bytes: ReadableStream, type: string, authHeaders: Headers): Response {
+export function privateFile(bytes: ReadableStream, type: string, authHeaders: Headers, filename?: string): Response {
   const headers = new Headers({ ...commonHeaders, "Content-Type": type });
   for (const cookie of authHeaders.getSetCookie()) headers.append("Set-Cookie", cookie);
+  if (filename) headers.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`);
   return new Response(bytes, { headers });
 }
 
 export async function readBytes(
-  request: Request, limit: number, tooLarge: AuthErrorCode = "INVALID_INPUT",
+  request: Request, limit: number, tooLarge: AuthErrorCode = "INVALID_INPUT", signal?: AbortSignal,
 ): Promise<Uint8Array> {
   if (!request.body) throw new ApiError("INVALID_INPUT");
   if (Number(request.headers.get("content-length")) > limit) throw new ApiError(tooLarge);
   const reader = request.body.getReader();
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal?.addEventListener("abort", cancel, { once: true });
+  if (signal?.aborted) cancel();
   let size = 0;
   const chunks: Uint8Array[] = [];
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      throw new ApiError(tooLarge);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (signal?.aborted) throw new ApiError("SUBMISSION_UNAVAILABLE");
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        cancel();
+        throw new ApiError(tooLarge);
+      }
+      chunks.push(value);
     }
-    chunks.push(value);
+    return Buffer.concat(chunks, size);
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
-  return Buffer.concat(chunks, size);
 }
 
 export async function body<T>(request: Request, schema: ZodType<T>, limit = 4096): Promise<T> {
