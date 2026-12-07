@@ -2,7 +2,7 @@
 
 December 6, 2026 · Worked sequentially on the consolidated `main` (starting revision `810c928`, clean tree). No other branch was used or resumed. Nothing was pushed, deployed, or force-updated.
 
-**Final commits:** see `git log` on `main`; the implementation commit is recorded in the last section.
+**Implementation commit:** `16e1d07` (see the last section).
 
 ## Scope and method
 
@@ -117,4 +117,4 @@ Ready for project-owner review and authorized publication from a visual and inte
 
 ## Commit
 
-Implementation commit: recorded below after commit.
+Implementation commit: `16e1d07` on `main`. This document is updated by a documentation-only successor commit.
