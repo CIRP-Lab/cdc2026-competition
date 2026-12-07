@@ -1,4 +1,4 @@
-# CDC 2026 Student Competition
+# CDC 2026 Student Competition Repository
 
 Local Next.js website for **Modeling Life Underwater**, a fish detection, tracking, and prediction challenge. Phase 2.1B finishes the public interface and the simulated portal: light, dark and system themes, typography-led pages, a prelaunch public portal state, and a local demo with simulated sign-in, account settings, three-task submissions, and organizer review.
 
