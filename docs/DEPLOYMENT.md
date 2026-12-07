@@ -1,4 +1,6 @@
-# Local demo and public preview deployment
+# Phase 2.1 public preview deployment
+
+The public preview is a GitHub Pages project site at `/cdc2026-competition/`. The release workflow is `.github/workflows/pages.yml`. Use the consolidated `main` revision, which includes the Phase 2.1D visual QA and design freeze.
 
 ## Local development
 
@@ -26,10 +28,9 @@ Public is the default production mode. The Portal link and the direct login, tea
 From the repository root:
 
 ```sh
-npx playwright install chromium
-export CDC_BASE_PATH=/cdc2026-competition
-CDC_APP_MODE=public npm run build:static
-npm run test:static
+PLAYWRIGHT_SKIP_BROWSER_GC=1 npx playwright install chromium
+CDC_APP_MODE=public CDC_BASE_PATH=/cdc2026-competition npm run build:static
+CDC_BASE_PATH=/cdc2026-competition npm run test:static
 ```
 
 The Pages workflow derives the path from the repository name. Use an empty `CDC_BASE_PATH` for a root site and build again whenever the serving path changes. Static export always selects public mode. The browser check serves `out/` on loopback at the configured prefix, tests client navigation and the asset path, and serves the exported `404.html` for unknown URLs. The export has directory indexes with trailing slashes and includes `.nojekyll`.
@@ -46,20 +47,24 @@ Open [the prefixed static preview](http://127.0.0.1:8080/cdc2026-competition/). 
 
 [Next.js static export guide](https://nextjs.org/docs/app/guides/static-exports)
 
-## Configure and run the Pages workflow
+## Configure the release repository
 
-1. Once the owner authorizes publication, use the intended repository under `CIRP-Lab`. Confirm its default branch is `main`, verify the exact release commit and review repository visibility, history, and public content. The current `lawpeter` origin supports build-only validation.
-2. In **Settings → Pages → Build and deployment**, select **GitHub Actions** as the source. Restrict the `github-pages` environment to `main`. Enable a required reviewer where the repository plan supports it.
-3. In **Actions → Build public GitHub Pages preview → Run workflow**, choose `main`. Leave **publish** unchecked on the first run. Review the successful tests and the `github-pages` artifact, which packages only `out/`.
-4. With owner approval for that revision, run the workflow on `main` with **publish** checked. The release job also requires the `CIRP-Lab` owner and a successful build job. Approve the environment job if it requests review. Record the commit SHA and the deployed URL.
+On December 6, 2026 the private `lawpeter/cdc2026-competition` origin had the visual-QA revision on `main`, but its GitHub default branch was `phase-2.1a`, which lacks the workflow. GitHub requires the workflow file on the default branch for manual dispatch. The current origin also fails the workflow's `CIRP-Lab` publishing guard. The intended `CIRP-Lab/cdc2026-competition` target was unavailable to verify. [GitHub manual workflow requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
 
-The workflow runs on manual dispatch. It uses the lockfile, selects public mode, and needs no site or portal secrets. Its deploy job receives the short-lived GitHub permissions needed by Pages. For a project site, use the URL reported by the Pages deployment, including the repository path.
+1. Once the owner approves the repository and visibility for publication, use `CIRP-Lab/cdc2026-competition` with the approved revision and `.github/workflows/pages.yml` on `main`. In **Settings → Default branch**, select `main` if necessary. Open the commit shown on `main` and record its full SHA. [Change the default branch](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/changing-the-default-branch)
+2. In **Settings → Pages → Build and deployment → Source**, choose **GitHub Actions**. Confirm the repository's visibility and plan support Pages, and leave **Custom domain** empty for the repository-subpath release. [Configure the Pages source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+3. In **Settings → Environments → github-pages**, restrict **Deployment branches and tags** to the `main` branch. Add a required reviewer if the repository plan supports it. [Manage GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
-[GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+## Run the build and publish
+
+1. In the intended repository, open **Actions → Build public GitHub Pages preview → Run workflow**. Select branch `main`, leave **publish** unchecked, and start the run. Confirm the build job passed and the deploy job was skipped. Verify the run's commit SHA, review the `github-pages` artifact, and obtain organizer approval of the roster and biographies.
+2. Check that remote `main` still points to the tested SHA. If it moved, repeat the build-only run for the new revision. With owner approval, dispatch the same workflow on `main` with **publish** checked. Approve the `github-pages` environment job if prompted. Record the run URL, commit SHA, and the published URL from the deploy job.
+
+The workflow only responds to manual dispatch. The build uses the lockfile, sets `CDC_APP_MODE=public`, verifies the export at the repository-derived base path, and uploads only `out/` as `github-pages`. The deploy job consumes that run's artifact and requires **publish** to be checked, a successful build, the `main` branch and the `CIRP-Lab` owner. [GitHub Pages custom workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
 
 ## Live smoke checks and rollback
 
-Open the deployed URL in a fresh browser. Load Overview, Challenge, Resources, Leaderboard, and Portal through the menu and by direct URL. Confirm the gallery alias redirects to Challenge, the photograph and fonts load, an unknown URL returns the branded 404 with a working home link, and mobile navigation and appearance work. Visit `/login/`, `/submit/`, and `/admin/` under the Pages prefix and verify the unavailable state. Check the official links and verify that the leaderboard contains no synthetic scores.
+Open the published URL in a fresh browser with the `/cdc2026-competition/` path. Load Overview, Challenge, Resources, Leaderboard, and Portal through the menu and by direct URL. Confirm the gallery alias redirects to Challenge, the photograph, fonts, and stylesheets load, an unknown URL returns the branded 404 with a working home link, and mobile navigation and appearance work. Verify that `/portal/`, `/login/`, `/dashboard/`, `/submit/`, `/account/`, `/admin/`, `/admin/submissions/`, and `/admin/accounts/` under the Pages prefix all show the unavailable state without credential, upload, or organizer operations. Check the official links and verify that the leaderboard contains no synthetic scores.
 
 If a release regresses, identify the last successful deployment and its commit from Actions and the environment history. Revert the offending release changes with an ordinary commit on `main`, preserving the workflow needed to rebuild. Verify the reverted tree with the build-only workflow and repeat the manual approval and smoke checks. Record the rollback commit and run.
 
