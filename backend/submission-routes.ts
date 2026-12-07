@@ -1,8 +1,15 @@
-import type { TeamEligibility } from "../src/services/auth/contracts";
+import {
+  competitionSettingsApi, organizerSubmissionApi, submissionIdPattern, submissionId as uuid,
+} from "../src/services/submissions/organizer-contracts";
 import type { TeamSubmissions } from "../src/services/submissions/contracts";
 import type { WorkerEnv } from "./auth";
 import { requireOrganizer, type Principal } from "./authorization";
-import { ApiError, body, json, privateFile } from "./http";
+import { ApiError, body, json } from "./http";
+import { downloadSubmission, previewSubmission } from "./submission-downloads";
+import { changeOrganizerSettings, organizerOverview, organizerSettings, organizerSubmissionList, settingsInput } from "./organizer-queries";
+import {
+  exportManifest, exportOutcomeInput, exportSelectionInput, exportStatus, prepareExport, readPreparedExport, reportExport, selectedBatches,
+} from "./organizer-exports";
 import { createInput, manifestInput, readSubmissionPolicy } from "./submission-policy";
 import {
   abandonDraft, batchFiles, batchView, closeExpiredDrafts, finalizeBatch, readBatch,
@@ -10,17 +17,39 @@ import {
 } from "./submissions";
 import { cleanSubmissionObjects, uploadFile } from "./submission-uploads";
 
-const uuidPattern = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
-const detail = new RegExp(`^/api/(admin/)?submissions/(${uuidPattern})(?:/(receipt|finalize|files)(?:/(${uuidPattern}))?)?$`);
-const uuid = new RegExp(`^${uuidPattern}$`);
+const detail = new RegExp(`^/api/(admin/)?submissions/(${submissionIdPattern})(?:/(receipt|finalize|files)(?:/(${submissionIdPattern}))?)?$`);
+const exportRoute = new RegExp(`^${organizerSubmissionApi}/export/(${submissionIdPattern})(/status)?$`);
+const manifestRoute = new RegExp(`^${organizerSubmissionApi}/(${submissionIdPattern})/manifest$`);
+const previewRoute = new RegExp(`^${organizerSubmissionApi}/(${submissionIdPattern})/files/(${submissionIdPattern})/preview$`);
 
 type Action =
   | { kind: "list" | "create"; admin: boolean }
+  | { kind: "settings" | "update-settings" | "overview" | "prepare-export"; admin: true }
+  | { kind: "read-export" | "export-status" | "report-export" | "manifest"; admin: true; id: string }
   | { kind: "read" | "receipt" | "finalize" | "add" | "abandon"; id: string; admin: boolean }
-  | { kind: "put" | "remove" | "download"; id: string; file: string; admin: boolean };
+  | { kind: "put" | "remove" | "download" | "preview"; id: string; file: string; admin: boolean };
 
 export function matchSubmissionRoute(method: string, path: string): Action | undefined {
   const admin = path.startsWith("/api/admin/");
+  if (admin) {
+    if (path === competitionSettingsApi) {
+      if (method === "GET") return { kind: "settings", admin };
+      if (method === "PATCH") return { kind: "update-settings", admin };
+    }
+    if (method === "POST" && path === `${organizerSubmissionApi}/export`) return { kind: "prepare-export", admin };
+    if (method === "GET" && path === `${organizerSubmissionApi}/overview`) return { kind: "overview", admin };
+    const job = exportRoute.exec(path);
+    if (job) {
+      if (method === "GET") return { kind: job[2] ? "export-status" : "read-export", admin, id: job[1] };
+      if (!job[2] && method === "PATCH") return { kind: "report-export", admin, id: job[1] };
+    }
+    if (method === "GET") {
+      const manifest = manifestRoute.exec(path);
+      if (manifest) return { kind: "manifest", admin, id: manifest[1] };
+      const preview = previewRoute.exec(path);
+      if (preview) return { kind: "preview", admin, id: preview[1], file: preview[2] };
+    }
+  }
   if (path === "/api/submissions" || path === "/api/admin/submissions") {
     if (method === "GET") return { kind: "list", admin };
     if (method === "POST" && !admin) return { kind: "create", admin };
@@ -56,17 +85,23 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
   const result = <T>(value: T, status = 200) => json(value, actor.headers, status);
   const clean = (id: string) => cleanSubmissionObjects(db, bucket, id).catch(() => {});
 
-  if (action.kind === "list") {
-    const query = new URL(request.url).searchParams;
-    const before = query.get("before");
-    const scope = query.get("eligibility");
-    if ([...query.keys()].some((key) => key !== "before" && !(action.admin && key === "eligibility"))
-      || new Set(query.keys()).size !== query.size || (before !== null && !uuid.test(before))
-      || (scope !== null && scope !== "test" && scope !== "competition")) throw new ApiError("INVALID_INPUT");
-    const eligibility: TeamEligibility | null = action.admin ? scope ?? "competition" : null;
-    const history = await submissionHistory(db, owner, eligibility, before);
-    if (!owner) return result(history);
-    return result<TeamSubmissions>({ ...history, policy: await readSubmissionPolicy(db), drafts: await teamDrafts(db, owner) });
+  switch (action.kind) {
+    case "overview": return result(await organizerOverview(db));
+    case "settings": return result(await organizerSettings(db));
+    case "update-settings": return result(await changeOrganizerSettings(db, actor, await body(request, settingsInput)));
+    case "prepare-export": return result(await prepareExport(db, actor, await body(request, exportSelectionInput)));
+    case "read-export": return result(await readPreparedExport(db, actor, action.id));
+    case "export-status": return result(await exportStatus(db, actor, action.id));
+    case "report-export": return result(await reportExport(db, actor, action.id, (await body(request, exportOutcomeInput)).outcome));
+    case "manifest": return result(exportManifest(await selectedBatches(db, [action.id], true)));
+    case "list": {
+      const query = new URL(request.url).searchParams;
+      if (!owner) return result(await organizerSubmissionList(db, query));
+      const before = query.get("before");
+      if (query.size > (before === null ? 0 : 1) || (before !== null && !uuid.test(before))) throw new ApiError("INVALID_INPUT");
+      const history = await submissionHistory(db, owner, null, before);
+      return result<TeamSubmissions>({ ...history, policy: await readSubmissionPolicy(db), drafts: await teamDrafts(db, owner) });
+    }
   }
 
   if (action.kind === "create" && owner) {
@@ -80,19 +115,19 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
   const batch = await readBatch(db, action.id, owner);
   switch (action.kind) {
     case "read":
-      return result({ batch: await batchView(db, batch) });
+      return result({ batch: await batchView(db, batch), ...(action.admin ? { teamId: batch.team_id } : {}) });
     case "receipt": {
       if (batch.status !== "received") throw new ApiError("NOT_FOUND");
       const view = await batchView(db, batch);
       return result({ receipt: view.received!.receipt });
     }
+    case "preview":
     case "download": {
       if (batch.status !== "received") throw new ApiError("NOT_FOUND");
       const file = (await batchFiles(db, batch.id)).find((item) => item.id === action.file);
-      if (!file?.object_key || !file.etag) throw new ApiError("NOT_FOUND");
-      const object = await bucket.get(file.object_key, { onlyIf: { etagMatches: file.etag } });
-      if (!object || !("body" in object) || object.size !== file.byte_length) throw new ApiError("NOT_FOUND");
-      return privateFile(object.body as ReadableStream, "application/octet-stream", actor.headers, file.filename);
+      if (!file) throw new ApiError("NOT_FOUND");
+      return action.kind === "preview" ? result({ text: await previewSubmission(bucket, file) })
+        : downloadSubmission(bucket, file, actor.headers);
     }
   }
 

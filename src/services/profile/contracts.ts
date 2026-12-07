@@ -50,3 +50,7 @@ export interface TeamSummary {
 
 export interface TeamProfileResponse { profile: TeamProfile }
 export interface TeamListResponse { teams: TeamSummary[] }
+
+export interface TestAccountResetResponse extends TeamProfileResponse {
+  cleanupPending: number | null;
+}

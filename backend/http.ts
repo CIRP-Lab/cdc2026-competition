@@ -30,6 +30,12 @@ const errors = {
   SUBMISSION_INCOMPLETE: [409, "Every selected file must be stored and verified before you finalize."],
   UPLOAD_BUSY: [409, "An upload is already active or the transfer limit is reached. Try again shortly."],
   SUBMISSION_UNAVAILABLE: [503, "The submission service could not complete the operation. Try again."],
+  SUBMISSION_OBJECT_MISSING: [404, "The stored file is missing. Contact the competition organizer to recover it."],
+  SUBMISSION_OBJECT_INVALID: [409, "The stored file does not match its receipt metadata."],
+  PREVIEW_UNAVAILABLE: [413, "Preview is unavailable for this file. Use the private download."],
+  EXPORT_CONFLICT: [409, "This export ID belongs to a different selection. Prepare a new export."],
+  EXPORT_FILENAME_COLLISION: [409, "The selection contains a filename collision."],
+  SETTINGS_CONFLICT: [409, "Competition settings changed. Reload them before applying your changes."],
   SERVICE_UNAVAILABLE: [503, "Authentication is temporarily unavailable."],
 } as const satisfies Record<AuthErrorCode, readonly [number, string]>;
 
@@ -52,10 +58,11 @@ export function errorResponse(error: unknown): Response {
     handled.authHeaders, errors[handled.code][0]);
 }
 
-export function privateFile(bytes: ReadableStream, type: string, authHeaders: Headers, filename?: string): Response {
+export function privateFile(bytes: ReadableStream, type: string, authHeaders: Headers, filename?: string, sha256?: string): Response {
   const headers = new Headers({ ...commonHeaders, "Content-Type": type });
   for (const cookie of authHeaders.getSetCookie()) headers.append("Set-Cookie", cookie);
   if (filename) headers.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`);
+  if (sha256) headers.set("X-Content-SHA256", sha256);
   return new Response(bytes, { headers });
 }
 

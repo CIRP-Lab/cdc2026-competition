@@ -27,6 +27,7 @@ export interface BatchRow {
 }
 
 export interface FileRow {
+  batch_id: string;
   id: string;
   filename: string;
   byte_length: number;
@@ -52,12 +53,14 @@ export async function readBatch(db: D1Database, id: string, teamId: string | nul
   return row;
 }
 
-export async function batchFiles(db: D1Database, id: string) {
-  const { results } = await db.prepare(`SELECT f.id, f.filename, f.byte_length, f.media_type,
+export const fileSelection = `SELECT f.batch_id, f.id, f.filename, f.byte_length, f.media_type,
       a.object_key, a.etag, a.uploaded_at, a.sha256, a.transport_status,
       EXISTS (SELECT 1 FROM submission_attempt w
         WHERE w.file_id = f.id AND w.status = 'writing' AND w.lease_until > ${clock}) AS uploading
-    FROM submission_file f LEFT JOIN submission_attempt a ON a.id = f.attempt_id
+    FROM submission_file f LEFT JOIN submission_attempt a ON a.id = f.attempt_id`;
+
+export async function batchFiles(db: D1Database, id: string) {
+  const { results } = await db.prepare(`${fileSelection}
     WHERE f.batch_id = ? AND f.removed_at IS NULL ORDER BY f.rowid`).bind(id).all<FileRow>();
   return results;
 }
@@ -170,7 +173,7 @@ export async function saveManifest(
       const batch = await readBatch(db, id, teamId);
       const stored = await batchFiles(db, id);
       if (batch.status !== "draft" || batch.expires_at <= new Date().toISOString()
-        || stored.some(({ filename }) => manifest.some(({ filenameKey }) => filename.toLowerCase() === filenameKey))) {
+        || stored.some(({ filename }) => manifest.some(({ filenameKey }) => filename.normalize("NFC").toLowerCase() === filenameKey))) {
         throw new ApiError("SUBMISSION_CONFLICT");
       }
     } else if (await db.prepare(`SELECT 1 FROM submission_batch

@@ -57,13 +57,12 @@ export async function readSubmissionPolicy(db: D1Database): Promise<SubmissionPo
 
 export function checkedManifest(files: SubmissionFileInput[], policy: SubmissionPolicy) {
   const manifest = files.map((file) => {
-    const filename = file.filename.normalize("NFC");
-    const filenameKey = filename.toLowerCase();
+    const filenameKey = file.filename.normalize("NFC").toLowerCase();
     if (!policy.formats.some((format) => file.mediaType === format.mediaType && filenameKey.endsWith(format.extension))) {
       throw new ApiError("UNSUPPORTED_SUBMISSION_FILE");
     }
     if (file.byteLength > policy.maxFileBytes) throw new ApiError("SUBMISSION_TOO_LARGE");
-    return { ...file, filename, filenameKey, id: crypto.randomUUID() };
+    return { ...file, filenameKey, id: crypto.randomUUID() };
   });
   if (new Set(manifest.map((file) => file.filenameKey)).size !== manifest.length) throw new ApiError("SUBMISSION_CONFLICT");
   return manifest;

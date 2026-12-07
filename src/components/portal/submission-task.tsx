@@ -65,13 +65,13 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
     setMessage("");
     const next = limits.maxFiles === 1 ? [] : [...selected];
     for (const file of incoming) {
-      const filename = file.name.normalize("NFC");
+      const filename = file.name;
       const format = policy.formats.find(({ extension }) => filename.toLowerCase().endsWith(extension));
       if (!format || !file.size || file.size > policy.maxFileBytes) {
         setMessage(`Choose a nonempty ${accepts} file up to ${formatBytes(policy.maxFileBytes)}.`);
         return;
       }
-      if ([...files, ...next].some((entry) => entry.filename.toLowerCase() === filename.toLowerCase())) {
+      if ([...files, ...next].some((entry) => entry.filename.normalize("NFC").toLowerCase() === filename.normalize("NFC").toLowerCase())) {
         setMessage("Each filename in a batch must be unique.");
         return;
       }
@@ -235,7 +235,7 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
                         <input type="file" className="field" accept={accepts} disabled={busy || !available}
                           onChange={(event) => {
                             const chosen = event.currentTarget.files?.[0];
-                            if (chosen?.name.normalize("NFC") === file.filename && chosen.size === file.byteLength) {
+                            if (chosen?.name.normalize("NFC") === file.filename.normalize("NFC") && chosen.size === file.byteLength) {
                               setPrepared((current) => ({ ...current, [file.id]: chosen }));
                               setMessage("");
                             } else setMessage("Choose a file with the same name and size, or remove this entry and select a replacement.");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,9 +13,11 @@ import { getPlatformProxy, unstable_dev, type Unstable_DevWorker } from "wrangle
 import type { AccountListResponse, AccountResponse, AuthErrorCode, AuthErrorResponse,
   TemporaryPasswordResponse } from "../src/services/auth/contracts";
 import { provisionLocalAccounts } from "../backend/provision";
-import type { TeamListResponse, TeamProfileInput, TeamProfileResponse } from "../src/services/profile/contracts";
+import type { TeamListResponse, TeamProfileInput, TeamProfileResponse, TestAccountResetResponse } from "../src/services/profile/contracts";
 import { syntheticPhotos } from "./profile-fixtures";
-import type { ReceivedSubmission, SubmissionBatch, SubmissionHistory, SubmissionReceipt, TeamSubmissions } from "../src/services/submissions/contracts";
+import type { ReceivedSubmission, SubmissionBatch, SubmissionReceipt, TeamSubmissions } from "../src/services/submissions/contracts";
+import type { CompetitionSettings, ExportManifest, OrganizerOverview, OrganizerSubmissionList, PreparedExport } from "../src/services/submissions/organizer-contracts";
+import { exportToDirectory } from "../scripts/organizer-export";
 import type { CompetitionTask } from "../src/types/portal";
 
 const execute = promisify(execFile);
@@ -359,7 +361,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   let competitionObjects: string[] = [];
   let resetSubmission: SubmissionBatch | undefined;
 
-  await t.test("private submission API, collection failures, quotas, and persistence", async () => {
+  await t.test("private submission API, collection failures, quotas, and persistence", async (submissionTest) => {
     // The earlier authentication cases deliberately exhausted this fixture's identifier throttle.
     await dbAction(async (db) => {
       await db.prepare("DELETE FROM login_attempt WHERE bucket = ?").bind(createHash("sha256").update("demo-team-01").digest("hex")).run();
@@ -383,7 +385,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     await denied(api, "SUBMISSION_LIMIT", 409, badManifest(Array.from({ length: 5 }, (_, i) =>
       ({ ...describeFile(`batch-${i}.json`, sample), byteLength: 4_194_304 }))));
 
-    const detection = await draftFor(team, "detection", [describeFile("detection-a.json", sample), describeFile("detection-b.json", nextSample)]);
+    const detection = await draftFor(team, "detection", [describeFile("detection-a.json", sample), describeFile("Cafe\u0301 (original).json", nextSample)]);
     assert.equal(detection.status, "draft");
     assert.deepEqual(detection.files.map((file) => file.status), ["pending", "pending"]);
     assert.equal((await list(team)).drafts[0].id, detection.id);
@@ -561,12 +563,175 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     assert.deepEqual(persisted.result.receipt, received.receipt);
     assert.deepEqual((await call<Buffer>(filePath(detection, 0), { client: team })).result, sample);
     assert.deepEqual((await call<Buffer>(filePath(tracking, 0), { client: team })).result, large);
-    assert.equal((await call<SubmissionHistory>(adminSubmissions, { client: organizer })).result.submissions.length, 4);
-    assert.equal((await call<SubmissionHistory>(`${adminSubmissions}?eligibility=test`, { client: organizer })).result.submissions.length, 1);
+    assert.equal((await call<OrganizerSubmissionList>(adminSubmissions, { client: organizer })).result.submissions.length, 4);
+    assert.equal((await call<OrganizerSubmissionList>(`${adminSubmissions}?eligibility=test`, { client: organizer })).result.submissions.length, 1);
+
+    await submissionTest.test("organizer controls, private preview, and retryable verified offline exports", async () => {
+      const adminList = async (query = "") =>
+        (await call<OrganizerSubmissionList>(adminSubmissions + query, { client: organizer })).result;
+      const settingsPath = "/api/admin/competition/settings";
+      const getSettings = async () => (await call<CompetitionSettings>(settingsPath, { client: organizer })).result;
+      const patch = async (prior: CompetitionSettings, enabled: boolean, closesAt = prior.closesAt, taskEnabled = prior.taskEnabled) =>
+        (await call<CompetitionSettings>(settingsPath, {
+          client: organizer, method: "PATCH", data: { revision: prior.revision, enabled, closesAt, taskEnabled },
+        })).result;
+      const prepare = (batchIds: string[], exportId: string = randomUUID(), includeTest = false) =>
+        call<PreparedExport>(`${adminSubmissions}/export`, { client: organizer, method: "POST", data: { exportId, batchIds, includeTest } });
+      const jobPath = (id: string) => `${adminSubmissions}/export/${id}`;
+      const receivedPath = `${adminSubmissions}/${detection.id}`;
+      const detail = `${receivedPath}/files/${detection.files[0].id}`;
+      const manifestPath = `${receivedPath}/manifest`;
+      const overview = (await call<OrganizerOverview>(`${adminSubmissions}/overview`, { client: organizer })).result;
+      assert.equal(overview.teams.filter((row) => row.eligibility === "competition").length, 4);
+      assert.equal(overview.teams.find((row) => row.id === edited.id)?.activity.find((activity) => activity.task === "prediction")?.finalized, 2);
+      assert.equal(overview.teams.find((row) => row.id === edited.id)?.onboardingComplete, true);
+      assert.equal((await adminList(`?team=${edited.id}&task=prediction&validation=pending`)).submissions.length, 2);
+      assert.equal((await adminList(`?team=${edited.id}&task=tracking`)).submissions[0].id, tracking.id);
+      assert.deepEqual((await adminList(`?team=${edited.id}&task=detection`)).submissions[0].receipt, received.receipt);
+      assert.equal((await adminList("?status=abandoned")).submissions.length, 2);
+      assert.equal((await adminList("?eligibility=test")).submissions[0].id, testDraft.id);
+      await denied(settingsPath, "FORBIDDEN", 403, { client: team });
+      await denied(manifestPath, "FORBIDDEN", 403, { client: team });
+      await denied(`${detail}/preview`, "AUTHENTICATION_REQUIRED", 401);
+      const view = (await call<{ batch: SubmissionBatch; teamId: string }>(receivedPath, { client: organizer })).result;
+      assert.equal(view.teamId, edited.id);
+      assert.equal(view.batch.files[1].filename, "Cafe\u0301 (original).json");
+      assert.equal((await call<{ text: string }>(`${detail}/preview`, { client: organizer })).result.text, sample.toString());
+      await denied(`${adminSubmissions}/${tracking.id}/files/${tracking.files[0].id}/preview`, "PREVIEW_UNAVAILABLE", 413, { client: organizer });
+
+      const initial = await getSettings();
+      const closed = await patch(initial, false);
+      assert.ok(Object.values(closed.policy.tasks).every((task) => !task.available));
+      await denied(api, "SUBMISSIONS_CLOSED", 409, badManifest([describeFile("disabled.json", sample)]));
+      await denied(settingsPath, "SETTINGS_CONFLICT", 409, { client: organizer, method: "PATCH",
+        data: { revision: initial.revision, enabled: true, closesAt: null, taskEnabled: initial.taskEnabled } });
+      const overdue = await patch(closed, true, new Date(0).toISOString());
+      await denied(api, "SUBMISSIONS_CLOSED", 409, badManifest([describeFile("overdue.json", sample)]));
+      const trackingClosed = await patch(overdue, true, null, { ...initial.taskEnabled, tracking: false });
+      await denied(api, "SUBMISSIONS_CLOSED", 409, badManifest([describeFile("closed-task.json", sample)], "tracking"));
+      const allowed = await draftFor(team, "detection", [describeFile("open-task.json", sample)]);
+      assert.equal((await adminList("?status=draft")).submissions[0].id, allowed.id);
+      await call(pathTo(allowed), { client: team, method: "DELETE" });
+      const open = await patch(trackingClosed, true, null, initial.taskEnabled);
+      assert.ok(Object.values(open.policy.tasks).every((task) => task.available));
+
+      const manifest = (await call<ExportManifest>(manifestPath, { client: organizer })).result;
+      const manifestBatch = manifest.batches[0];
+      assert.equal(manifest.version, 1);
+      assert.equal(manifestBatch.receiptId, received.receipt.id);
+      assert.equal(manifestBatch.teamName, edited.displayName);
+      assert.equal(manifestBatch.finalizedAt, received.receipt.finalizedAt);
+      assert.equal(manifestBatch.files[1].originalFilename, "Cafe\u0301 (original).json");
+      assert.equal(manifestBatch.files[1].sha256, createHash("sha256").update(nextSample).digest("hex"));
+      assert.equal(manifestBatch.totalBytes, sample.length + nextSample.length);
+      assert.deepEqual(manifest.selectedReceiptIds, [received.receipt.id]);
+      await denied(`${adminSubmissions}/export`, "FORBIDDEN", 403,
+        { client: organizer, method: "POST", data: { exportId: randomUUID(), batchIds: [testDraft.id] } });
+      await denied(`${adminSubmissions}/export`, "FORBIDDEN", 403,
+        { client: team, method: "POST", data: { exportId: randomUUID(), batchIds: [detection.id] } });
+      const explicitlyTest = (await prepare([testDraft.id], randomUUID(), true)).result;
+      assert.equal(explicitlyTest.manifest.batches[0].eligibility, "test");
+
+      const prepared = (await prepare([detection.id])).result;
+      const duplicateExport = (await prepare([detection.id], prepared.id)).result;
+      assert.deepEqual(duplicateExport, prepared);
+      await denied(`${adminSubmissions}/export`, "EXPORT_CONFLICT", 409,
+        { client: organizer, method: "POST", data: { exportId: prepared.id, batchIds: [tracking.id] } });
+      await denied(jobPath(prepared.id), "FORBIDDEN", 403, { client: team });
+      const root = join(state, "organizer-export-output");
+      await mkdir(root);
+      const inaccessible = () => Promise.reject(new Error("Collision must be refused before downloads"));
+      const colliding = structuredClone(prepared);
+      const [first, second] = colliding.manifest.batches[0].files;
+      second.originalFilename = first.originalFilename.toUpperCase();
+      second.relativePath = first.relativePath.slice(0, first.relativePath.lastIndexOf("/") + 1) + second.originalFilename;
+      await assert.rejects(exportToDirectory(colliding, root, inaccessible), /collision/);
+      const traversing = structuredClone(prepared);
+      traversing.manifest.batches[0].files[0].relativePath = "../../outside.json";
+      await assert.rejects(exportToDirectory(traversing, root, inaccessible), /Unsafe relative path/);
+      await assert.rejects(exportToDirectory(prepared, resolve("."), inaccessible), /outside any Git checkout/);
+
+      async function cli(id: string, output: string) {
+        assert.ok(worker);
+        const child = spawn(process.execPath, ["--import", "tsx", "scripts/organizer-export.ts",
+          "--origin", `http://127.0.0.1:${worker.port}`, "--auth-origin", origin, "--export-id", id, "--out", output],
+          { env, stdio: ["pipe", "pipe", "pipe"] });
+        let stdout = "";
+        let stderr = "";
+        child.stdout.setEncoding("utf8").on("data", (chunk) => { stdout += chunk; });
+        child.stderr.setEncoding("utf8").on("data", (chunk) => { stderr += chunk; });
+        child.stdin.end(organizerPassword + "\n");
+        return new Promise<{ code: number | null; stdout: string; stderr: string }>((done, reject) => {
+          const timeout = setTimeout(() => { child.kill(); reject(new Error("Synthetic export command timed out.")); }, 25_000);
+          child.on("error", (error) => { clearTimeout(timeout); reject(error); });
+          child.on("close", (code) => { clearTimeout(timeout); done({ code, stdout, stderr }); });
+        });
+      }
+
+      const missing = manifestBatch.files[1].fileId;
+      const storedKey = await dbAction(async (db) =>
+        db.prepare("SELECT a.object_key FROM submission_attempt a JOIN submission_file f ON a.id = f.attempt_id WHERE f.id = ?")
+          .bind(missing).first<string>("object_key"));
+      assert.ok(storedKey);
+      await dbAction(async (_db, _photos, bucket) => { await bucket.delete(storedKey); });
+      try {
+        await denied(`${receivedPath}/files/${missing}`, "SUBMISSION_OBJECT_MISSING", 404, { client: organizer });
+        const partial = await cli(prepared.id, root);
+        assert.equal(partial.code, 1);
+        assert.match(partial.stdout, /Verified 1\/2/);
+        assert.match(partial.stderr, /stored file is missing/);
+        assert.deepEqual(await readdir(root), []);
+        assert.equal((await call<PreparedExport>(jobPath(prepared.id), { client: organizer })).result.status, "failed");
+      } finally {
+        await dbAction(async (_db, _photos, bucket) => {
+          await bucket.put(storedKey, new Uint8Array(nextSample), { httpMetadata: { contentType: "application/json" } });
+        });
+      }
+
+      const complete = await cli(prepared.id, root);
+      assert.equal(complete.code, 0, complete.stderr.replaceAll(organizerPassword, "[redacted]"));
+      assert.match(complete.stdout, /Verified export saved/);
+      const bundle = join(root, `cdc-export-${prepared.id}`, "bundle");
+      const saved = JSON.parse(await readFile(join(bundle, "manifest.json"), "utf8")) as ExportManifest;
+      assert.ok(saved.exportedAt?.endsWith("Z"));
+      assert.deepEqual(saved.batches, prepared.manifest.batches);
+      assert.deepEqual(await readFile(join(bundle, manifestBatch.files[0].relativePath)), sample);
+      assert.deepEqual(await readFile(join(bundle, manifestBatch.files[1].relativePath)), nextSample);
+      assert.equal((await call<PreparedExport>(jobPath(prepared.id), { client: organizer })).result.status, "completed");
+      await assert.rejects(exportToDirectory(prepared, root, inaccessible), /already exists/);
+
+      const multiple = (await prepare([tracking.id, detection.id])).result;
+      assert.deepEqual(new Set(multiple.manifest.batches.map((batch) => batch.task)), new Set(["tracking", "detection"]));
+      assert.ok(multiple.manifest.batches.every((batch) => batch.eligibility === "competition"));
+      assert.equal((await cli(multiple.id, root)).code, 0);
+      const largePath = multiple.manifest.batches.find((batch) => batch.task === "tracking")!.files[0].relativePath;
+      assert.deepEqual(await readFile(join(root, `cdc-export-${multiple.id}`, "bundle", largePath)), large);
+
+      await restart();
+      assert.equal((await getSettings()).revision, open.revision);
+      assert.equal((await call<PreparedExport>(jobPath(multiple.id), { client: organizer })).result.status, "completed");
+      const events = await dbAction(async (db) => (await db.prepare(
+        "SELECT operation, outcome, receipt_ids FROM organizer_operation WHERE target = ? ORDER BY id").bind(prepared.id)
+        .all<{ operation: string; outcome: string; receipt_ids: string }>()).results);
+      assert.deepEqual(events.map(({ outcome }) => outcome), ["prepared", "failed", "completed"]);
+      assert.ok(events.every(({ operation, receipt_ids }) => operation === "submission_export" && receipt_ids === JSON.stringify([received.receipt.id])));
+      const eventsCount = await dbAction(async (db) => db.prepare(
+        "SELECT COUNT(*) AS count FROM organizer_operation WHERE operation = 'competition_settings' AND actor_id = ?")
+        .bind((await call<AccountResponse>("/api/me", { client: organizer })).result.account.id).first<number>("count"));
+      assert.equal(eventsCount, 4);
+    });
   });
 
-  const resetProfile = (await call<TeamProfileResponse>("/api/admin/test-account/reset",
-    { client: organizer, method: "POST" })).result.profile;
+  await dbAction(async (db) => { await db.prepare("INSERT INTO synthetic_storage_fault VALUES (2)").run(); });
+  const resetTest = async () => (await call<TestAccountResetResponse>("/api/admin/test-account/reset",
+    { client: organizer, method: "POST" })).result;
+  const firstReset = await resetTest();
+  assert.equal(firstReset.cleanupPending, 1);
+  assert.equal((await list(testTeam)).submissions.length, 0);
+  assert.equal((await objects()).length, competitionObjects.length + 1);
+  const retriedReset = await resetTest();
+  assert.equal(retriedReset.cleanupPending, 0);
+  const resetProfile = retriedReset.profile;
   assert.equal(resetProfile.onboardingComplete, false);
   assert.equal(resetProfile.eligibility, "test");
   assert.equal(resetProfile.photo, null);
@@ -664,8 +829,9 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
           await route.fulfill({ status: 503, json: { error: { code: "SUBMISSION_UNAVAILABLE", message: "Synthetic interrupted transfer." } } });
         } else await route.continue();
       });
+      const previewSample = Buffer.from(JSON.stringify({ synthetic: "<b>escaped text</b>" }));
       await detectionSection.getByLabel(/Choose files for Fish detection/i).setInputFiles([
-        { name: "browser-a.json", mimeType: "application/json", buffer: sample },
+        { name: "browser-a.json", mimeType: "application/json", buffer: previewSample },
         { name: "browser-b.json", mimeType: "application/json", buffer: nextSample },
       ]);
       await expect(detectionSection.getByText(/2 selected/)).toBeVisible();
@@ -720,6 +886,19 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       await page.getByLabel("Password", { exact: true }).fill(organizerPassword);
       await page.getByRole("button", { name: "Sign in" }).click();
       await expect(page).toHaveURL(`${origin}/admin`);
+      const competitionTeams = page.getByRole("region", { name: "Competition teams", exact: true });
+      await expect(competitionTeams.getByRole("heading", { level: 3 })).toHaveCount(4);
+      await page.getByRole("button", { name: "Edit availability" }).click();
+      let availability = page.getByRole("dialog", { name: "Change submission availability?" });
+      await availability.getByLabel("Enable submission collection").uncheck();
+      await availability.getByRole("button", { name: "Apply availability change" }).click();
+      await expect(page.getByText("Submission availability saved.")).toBeVisible();
+      await expect(page.getByText(/Fish detection · Closed/)).toBeVisible();
+      await page.getByRole("button", { name: "Edit availability" }).click();
+      availability = page.getByRole("dialog", { name: "Change submission availability?" });
+      await availability.getByLabel("Enable submission collection").check();
+      await availability.getByRole("button", { name: "Apply availability change" }).click();
+      await expect(page.getByText(/Fish detection · Open/)).toBeVisible();
       await page.getByRole("link", { name: "Account management" }).click();
       await expect(page).toHaveURL(`${origin}/admin/accounts`);
       const photoRow = page.getByRole("row").filter({ hasText: "Synthetic Browser Team" });
@@ -733,11 +912,21 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       await expect(page.getByText("The noncompetitive test profile and submissions were reset.")).toBeVisible();
       await page.getByRole("link", { name: "Submissions", exact: true }).click();
       await expect(page).toHaveURL(`${origin}/admin/submissions`);
-      const receivedBatch = page.getByRole("listitem").filter({ hasText: "Synthetic Browser Team" });
+      await expect(page.getByRole("heading", { name: "Submission management" })).toBeVisible();
+      await page.getByLabel("Task", { exact: true }).selectOption("detection");
+      const receivedBatch = page.getByRole("row").filter({ hasText: "Synthetic Browser Team" });
+      await receivedBatch.getByRole("checkbox", { name: /Select receipt/ }).check();
+      await page.getByRole("button", { name: "Prepare export", exact: true }).click();
+      await expect(page.getByText(/Export prepared · 1 receipt/)).toBeVisible();
       await receivedBatch.getByRole("button", { name: "Show files" }).click();
+      const filesDialog = page.getByRole("dialog", { name: "Submission files" });
+      await filesDialog.getByRole("button", { name: "Preview JSON" }).first().click();
+      await expect(filesDialog.locator("pre")).toHaveText(previewSample.toString());
+      await expect(filesDialog.locator("pre b")).toHaveCount(0);
       const download = page.waitForEvent("download");
-      await receivedBatch.getByRole("link", { name: "browser-b.json" }).click();
+      await filesDialog.getByRole("link", { name: "browser-b.json" }).click();
       assert.equal((await download).suggestedFilename(), "browser-b.json");
+      await filesDialog.getByRole("button", { name: "Close" }).click();
       await page.getByLabel("Team eligibility").selectOption("test");
       await expect(page.getByText("No finalized submissions yet.")).toBeVisible();
       await page.getByRole("link", { name: "Account management" }).click();

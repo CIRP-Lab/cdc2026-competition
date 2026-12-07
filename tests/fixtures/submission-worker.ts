@@ -16,7 +16,12 @@ const testWorker = {
     return worker.fetch(request, {
       ...env,
       SUBMISSIONS: {
-        put: faults.put, head: bucket.head.bind(bucket), get: bucket.get.bind(bucket), delete: bucket.delete.bind(bucket),
+        put: faults.put, head: bucket.head.bind(bucket), get: bucket.get.bind(bucket),
+        async delete(keys: string | string[]) {
+          const fail = await env.DB.prepare("DELETE FROM synthetic_storage_fault WHERE id = 2 RETURNING id").first();
+          if (fail) throw new Error("Synthetic R2 delete failure");
+          return bucket.delete(keys);
+        },
       } as R2Bucket,
     });
   },

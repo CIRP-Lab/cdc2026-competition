@@ -123,6 +123,9 @@ export async function resetTestProfile(db: D1Database, actor: Principal) {
     db.prepare(`UPDATE submission_batch SET status = 'purged'
       WHERE team_id = ? AND eligibility = 'test' AND status <> 'purged' AND ${revisionGuard}`)
       .bind(teamId, teamId, revision),
+    db.prepare(`INSERT INTO organizer_operation (actor_id, operation, target, outcome, created_at)
+      SELECT ?, 'test_account_reset', ?, 'records_cleared', ? WHERE ${revisionGuard}`)
+      .bind(actor.account.id, teamId, now, teamId, revision),
   ]);
   if (updated.results.length !== 1) throw new ApiError("PROFILE_CONFLICT", actor.headers);
   return teamId;

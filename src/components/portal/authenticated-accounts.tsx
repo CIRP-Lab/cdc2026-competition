@@ -5,7 +5,7 @@ import { Notice } from "@/components/ui/notice";
 import { StatusChip } from "@/components/ui/status-chip";
 import { authRequest } from "@/services/auth/client";
 import type { AccountListResponse, AccountResponse, PortalAccount, TemporaryPasswordResponse } from "@/services/auth/contracts";
-import type { TeamListResponse, TeamProfile, TeamProfileResponse, TeamSummary } from "@/services/profile/contracts";
+import type { TeamListResponse, TeamProfile, TeamProfileResponse, TeamSummary, TestAccountResetResponse } from "@/services/profile/contracts";
 
 interface AccountAction { account: PortalAccount; kind: "status" | "reset-password" | "inspect" | "reset-profile" }
 
@@ -100,7 +100,7 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
         if (dialog.current?.open) setPassword(temporaryPassword);
         setAccounts((items) => items?.map((item) => item.id === account.id ? { ...item, mustChangePassword: true } : item));
       } else if (kind === "reset-profile") {
-        const { profile } = await authRequest<TeamProfileResponse>("/api/admin/test-account/reset", { method: "POST" });
+        const { profile, cleanupPending } = await authRequest<TestAccountResetResponse>("/api/admin/test-account/reset", { method: "POST" });
         setTeams((items) => items.map((team) => team.id === profile.id ? {
           ...team, displayName: profile.displayName, onboardingComplete: profile.onboardingComplete,
           memberCount: profile.members.length, affiliations: [],
@@ -108,7 +108,8 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
         setAccounts((items) => items?.map((item) => item.team?.id === profile.id
           ? { ...item, displayName: profile.displayName, onboardingComplete: profile.onboardingComplete }
           : item));
-        setNotice("The noncompetitive test profile and submissions were reset.");
+        setNotice(cleanupPending === 0 ? "The noncompetitive test profile and submissions were reset."
+          : "The test records were cleared. Private storage cleanup is pending. Retry the reset to check cleanup again.");
         dialog.current?.close();
       }
     } catch (error) {
@@ -122,7 +123,7 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
   return (
     <section aria-labelledby="accounts-heading" className="card space-y-5 p-5 sm:p-7">
       <h2 id="accounts-heading" className="text-xl font-semibold">Provisioned accounts</h2>
-      {notice && <Notice tone="success" role="status">{notice}</Notice>}
+      {notice && <Notice tone={notice.includes("cleanup is pending") ? "warning" : "success"} role="status">{notice}</Notice>}
       {!accounts ? <p role="status">Loading accounts…</p> : (
         <div role="region" aria-label="Provisioned accounts table" tabIndex={0} className="overflow-x-auto">
           <table className="w-full min-w-[52rem] text-left text-sm">

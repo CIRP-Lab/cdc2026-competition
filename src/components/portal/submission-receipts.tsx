@@ -13,9 +13,8 @@ const hawaiiTime = new Intl.DateTimeFormat("en-US", {
 });
 export const formatHst = (iso: string) => `${hawaiiTime.format(new Date(iso))} HST`;
 
-export function SubmissionReceiptCard({ submission, admin = false, onSessionError }: {
+export function SubmissionReceiptCard({ submission, onSessionError }: {
   submission: ReceivedSubmission;
-  admin?: boolean;
   onSessionError(error: unknown): boolean;
 }) {
   const { id, receipt, validationStatus, evaluationStatus } = submission;
@@ -23,7 +22,7 @@ export function SubmissionReceiptCard({ submission, admin = false, onSessionErro
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [copyStatus, setCopyStatus] = useState("");
-  const api = `${admin ? "/api/admin/submissions" : "/api/submissions"}/${id}`;
+  const api = `/api/submissions/${id}`;
 
   async function showFiles() {
     if (detail) {

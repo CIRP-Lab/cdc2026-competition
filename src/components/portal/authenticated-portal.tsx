@@ -3,7 +3,7 @@
 import { KeyRound, Loader2, LogIn } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Notice } from "@/components/ui/notice";
 import { StatusChip } from "@/components/ui/status-chip";
 import { authRequest, AuthRequestError } from "@/services/auth/client";
@@ -12,7 +12,9 @@ import {
   type PortalAccount,
 } from "@/services/auth/contracts";
 import { AuthenticatedAccounts } from "./authenticated-accounts";
-import { AuthenticatedSubmissions, OrganizerSubmissions } from "./authenticated-submissions";
+import { AuthenticatedSubmissions } from "./authenticated-submissions";
+import { OrganizerDashboard } from "./organizer-overview";
+import { OrganizerSubmissions } from "./organizer-submissions";
 import { PortalHeader } from "./portal-header";
 import { SignInSupport } from "./sign-in-support";
 import { TeamProfileEditor } from "./team-profile-editor";
@@ -245,7 +247,8 @@ export function AuthenticatedPortal() {
           <>
             <PortalHeader title={path === "/admin/accounts" ? "Account management" : "Organizer dashboard"}
               description={`Signed in as ${account.displayName}.`} />
-            <AuthenticatedAccounts self={account.id} onError={onError} />
+            {path === "/admin/accounts" ? <AuthenticatedAccounts self={account.id} onError={onError} />
+              : <OrganizerDashboard onSessionError={onSubmissionSessionError} />}
           </>
         )}
         {account && !settings && account.role === "team" && (path === "/dashboard" || path === "/submit") && (
@@ -259,7 +262,9 @@ export function AuthenticatedPortal() {
         {account && !settings && path === "/admin/submissions" && account.role === "organizer" && (
           <>
             <PortalHeader title="Submissions" description="Review finalized batches and retrieve private submission files." />
-            <OrganizerSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
+            <Suspense fallback={<p role="status">Loading organizer submissions…</p>}>
+              <OrganizerSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
+            </Suspense>
           </>
         )}
         {account && !settings && path === "/submit" && account.role !== "team" && <Notice tone="error" role="alert">Team access is required.</Notice>}

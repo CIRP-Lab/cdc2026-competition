@@ -40,7 +40,13 @@ export type AuthErrorCode =
   | "INVALID_SUBMISSION_JSON"
   | "SUBMISSION_INCOMPLETE"
   | "UPLOAD_BUSY"
-  | "SUBMISSION_UNAVAILABLE";
+  | "SUBMISSION_UNAVAILABLE"
+  | "SUBMISSION_OBJECT_MISSING"
+  | "SUBMISSION_OBJECT_INVALID"
+  | "PREVIEW_UNAVAILABLE"
+  | "EXPORT_CONFLICT"
+  | "EXPORT_FILENAME_COLLISION"
+  | "SETTINGS_CONFLICT";
 
 export interface AuthErrorResponse { error: { code: AuthErrorCode; message: string } }
 export const minimumPasswordLength = 15;

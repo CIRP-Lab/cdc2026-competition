@@ -7,7 +7,6 @@ import { portalTasks } from "@/content/portal";
 import { submitCopy } from "@/content/portal-copy";
 import { formatBytes } from "@/lib/format";
 import { authRequest, AuthRequestError } from "@/services/auth/client";
-import type { TeamEligibility } from "@/services/auth/contracts";
 import type { ReceivedSubmission, SubmissionBatch, SubmissionHistory, TeamSubmissions } from "@/services/submissions/contracts";
 import type { CompetitionTask } from "@/types/portal";
 import { formatHst, SubmissionReceiptCard } from "./submission-receipts";
@@ -21,13 +20,13 @@ function mergeHistory(items: ReceivedSubmission[], extra: ReceivedSubmission[]) 
   return Array.from(unique.values());
 }
 
-function HistoryList({ history, admin, onSessionError }: {
-  history: SubmissionHistory; admin?: boolean; onSessionError: SessionError;
+function HistoryList({ history, onSessionError }: {
+  history: SubmissionHistory; onSessionError: SessionError;
 }) {
   return history.submissions.length ? (
     <ul className="space-y-3">
       {history.submissions.map((submission) => <SubmissionReceiptCard key={submission.id}
-        submission={submission} admin={admin} onSessionError={onSessionError} />)}
+        submission={submission} onSessionError={onSessionError} />)}
     </ul>
   ) : <p className="text-sm text-(--muted)">No finalized submissions yet.</p>;
 }
@@ -131,56 +130,5 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
         </>
       )}
     </div>
-  );
-}
-
-export function OrganizerSubmissions({ onSessionError }: { onSessionError: SessionError }) {
-  const [eligibility, setEligibility] = useState<TeamEligibility>("competition");
-  const [history, setHistory] = useState<SubmissionHistory>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async (signal?: AbortSignal, before?: string) => {
-    try {
-      const response = await authRequest<SubmissionHistory>(
-        `/api/admin/submissions?eligibility=${eligibility}${before ? `&before=${before}` : ""}`, { signal });
-      setError("");
-      setHistory((current) => before && current
-        ? { ...response, submissions: mergeHistory(current.submissions, response.submissions) } : response);
-    } catch (error) {
-      if (!signal?.aborted && !onSessionError(error)) setError("Could not load the private submission history.");
-    }
-  }, [eligibility, onSessionError]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void Promise.resolve().then(() => load(controller.signal));
-    return () => controller.abort();
-  }, [load]);
-
-  async function more() {
-    if (!history?.next || busy) return;
-    setBusy(true);
-    try { await load(undefined, history.next); }
-    finally { setBusy(false); }
-  }
-
-  return (
-    <section aria-labelledby="received-heading" className="space-y-4">
-      <h2 id="received-heading" className="text-xl font-semibold">Received batches</h2>
-      <div className="max-w-xs">
-        <label className="field-label" htmlFor="submission-eligibility">Team eligibility</label>
-        <select className="field" id="submission-eligibility" value={eligibility} disabled={busy}
-          onChange={(event) => { setHistory(undefined); setError(""); setEligibility(event.target.value as TeamEligibility); }}>
-          <option value="competition">Competition teams</option>
-          <option value="test">Noncompetitive test team</option>
-        </select>
-      </div>
-      {error && <Notice tone="error" role="alert">{error}</Notice>}
-      {!history && !error && <p role="status">Loading finalized batches…</p>}
-      {error && <button className="btn btn-quiet" type="button" onClick={() => void load()}>Refresh submissions</button>}
-      {history && <HistoryList history={history} admin onSessionError={onSessionError} />}
-      {history?.next && <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => void more()}>Load earlier receipts</button>}
-    </section>
   );
 }

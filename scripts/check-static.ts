@@ -23,7 +23,7 @@ async function main() {
     const content = readFileSync(filename, "utf8");
     assert.ok(!/Invented (detection|tracking|prediction) example|Demo Test Account|demo-team-\d+|Confirm demo submission|Synthetic JSON inspection|Simulated format validation failed/i.test(content), `Demo content in ${filename}`);
     assert.ok(!/PH-(?:[A-Z]+-)+\d+|lorem ipsum|drive\.google\.com|docs\.google\.com/i.test(content), `Placeholder or private resource in ${filename}`);
-    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password)|\/api\/team\/(profile|photo)|\/api\/admin\/teams|\/api\/(?:admin\/)?submissions|Finalize batch|Copy receipt ID|Team onboarding|scrypt-v1/.test(content), `Backend code in ${filename}`);
+    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password)|\/api\/team\/(profile|photo)|\/api\/admin\/teams|\/api\/(?:admin\/)?submissions|\/api\/admin\/competition\/settings|Operational export|Finalize batch|Copy receipt ID|Team onboarding|scrypt-v1/.test(content), `Backend code in ${filename}`);
   }
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -50,7 +50,9 @@ async function main() {
       ["/api/auth/login", "POST"], ["/api/team/profile", "GET"], ["/api/team/photo", "PUT"], ["/api/admin/teams", "GET"],
       ["/api/submissions", "GET"], ["/api/submissions", "POST"], [`/api/submissions/${id}/files/${id}`, "PUT"],
       [`/api/submissions/${id}/finalize`, "POST"], [`/api/submissions/${id}/receipt`, "GET"],
-      ["/api/admin/submissions", "GET"], [`/api/admin/submissions/${id}/files/${id}`, "GET"],
+      ["/api/admin/submissions", "GET"], ["/api/admin/submissions/overview", "GET"],
+      ["/api/admin/submissions/export", "POST"], [`/api/admin/submissions/export/${id}`, "GET"],
+      [`/api/admin/submissions/${id}/manifest`, "GET"], ["/api/admin/competition/settings", "PATCH"], [`/api/admin/submissions/${id}/files/${id}`, "GET"],
     ]) {
       assert.equal((await fetch(site + route, { method })).status, 404, route);
     }

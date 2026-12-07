@@ -1,4 +1,4 @@
-import type { TeamListResponse, TeamProfileResponse } from "../src/services/profile/contracts";
+import type { TeamListResponse, TeamProfileResponse, TestAccountResetResponse } from "../src/services/profile/contracts";
 import type { WorkerEnv } from "./auth";
 import { requireOrganizer, type Principal } from "./authorization";
 import { ApiError, body, json, privateFile } from "./http";
@@ -83,9 +83,15 @@ export async function handleProfileRoute(request: Request, env: WorkerEnv, actor
     case "reset-test": {
       requireOrganizer(actor);
       const teamId = await resetTestProfile(db, actor);
-      await cleanRetiredPhotos(db, store, teamId, retention);
+      await cleanRetiredPhotos(db, store, teamId, retention).catch(() => {});
       if (env.AUTH_LOCAL === "true" && env.SUBMISSIONS) await cleanSubmissionObjects(db, env.SUBMISSIONS, teamId).catch(() => {});
-      return json<TeamProfileResponse>({ profile: await readProfile(db, teamId, limit) }, actor.headers);
+      const cleanupPending = await db.prepare(`SELECT
+        (SELECT COUNT(*) FROM team_photo_cleanup WHERE team_id = ?)
+        + (SELECT COUNT(*) FROM submission_attempt a
+          JOIN submission_file f ON f.id = a.file_id JOIN submission_batch b ON b.id = f.batch_id
+          WHERE b.team_id = ? AND a.status = 'retired') AS pending`)
+        .bind(teamId, teamId).first<number>("pending").catch(() => null);
+      return json<TestAccountResetResponse>({ profile: await readProfile(db, teamId, limit), cleanupPending }, actor.headers);
     }
   }
 }

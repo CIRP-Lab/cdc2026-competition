@@ -28,6 +28,7 @@
     "auth:worker": "wrangler dev --config backend/wrangler.jsonc --local --persist-to .wrangler/state",
     "auth:frontend": "CDC_APP_MODE=backend next dev --hostname 127.0.0.1 --port 3000",
     "auth:types": "wrangler types backend/bindings.generated.d.ts --config backend/wrangler.jsonc --include-runtime false",
+    "organizer:export": "node --import tsx scripts/organizer-export.ts",
     "test:auth": "node --import tsx --test tests/auth.integration.ts"
   },
   "dependencies": {
