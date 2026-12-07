@@ -27,10 +27,10 @@ export function LeaderboardPreview({ datasets }: { datasets: readonly Leaderboar
           <li key={taskCategory}>
             <Link
               href={`/leaderboard#${taskCategory}`}
-              className="flex min-h-14 items-center justify-between gap-4 py-3 text-(--strong) no-underline hover:text-(--accent)"
+              className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 text-(--strong) no-underline hover:text-(--accent)"
             >
               <span className="text-lg font-medium">{title}</span>
-              <span className="flex items-center gap-3">
+              <span className="ml-auto flex items-center gap-3">
                 <StatusChip variant="pending">Awaiting organizer review</StatusChip>
                 <ArrowRight size={16} aria-hidden="true" />
               </span>
