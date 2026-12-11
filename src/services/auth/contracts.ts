@@ -14,6 +14,7 @@ export interface PortalAccount {
 
 export interface LoginRequest { identifier: string; password: string }
 export interface PasswordChangeRequest { currentPassword: string; newPassword: string }
+export interface AccessKeyOffer { key: string; proof: string }
 export interface StatusRequest { active: boolean }
 export interface AccountResponse { account: PortalAccount }
 export interface AccountListResponse { accounts: PortalAccount[] }

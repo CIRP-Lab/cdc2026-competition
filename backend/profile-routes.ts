@@ -82,9 +82,9 @@ export async function handleProfileRoute(request: Request, env: WorkerEnv, actor
       return serve(action.id);
     case "reset-test": {
       requireOrganizer(actor);
-      const teamId = await resetTestProfile(db, actor);
+      const teamId = await resetTestProfile(db, actor, env.PORTAL_ENV === "production" ? "Test Team" : "Demo Test Team");
       await cleanRetiredPhotos(db, store, teamId, retention).catch(() => {});
-      if (env.AUTH_LOCAL === "true" && env.SUBMISSIONS) await cleanSubmissionObjects(db, env.SUBMISSIONS, teamId).catch(() => {});
+      if (env.SUBMISSIONS) await cleanSubmissionObjects(db, env.SUBMISSIONS, teamId).catch(() => {});
       const cleanupPending = await db.prepare(`SELECT
         (SELECT COUNT(*) FROM team_photo_cleanup WHERE team_id = ?)
         + (SELECT COUNT(*) FROM submission_attempt a

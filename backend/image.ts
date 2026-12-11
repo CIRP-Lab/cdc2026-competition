@@ -1,3 +1,4 @@
+import { allowsFixtureStorage } from "./portal-environment";
 import { PhotonImage } from "@cf-wasm/photon/workerd";
 import { defaultPhotoBytes, type PhotoType } from "../src/services/profile/contracts";
 import type { WorkerEnv } from "./auth";
@@ -9,7 +10,7 @@ const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10];
 const pngPixelChunks = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND"]);
 
 export function photoUploadLimit(env: WorkerEnv): number | null {
-  if (env.AUTH_LOCAL !== "true") return null;
+  if (!allowsFixtureStorage(env)) return null;
   const bytes = Number(env.PHOTO_MAX_BYTES ?? defaultPhotoBytes);
   if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > defaultPhotoBytes) throw new ApiError("SERVICE_UNAVAILABLE");
   return bytes;

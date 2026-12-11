@@ -34,6 +34,6 @@ export async function authRequest<T>(
     return result as T;
   } catch (error) {
     if (error instanceof AuthRequestError || options.signal?.aborted) throw error;
-    throw new AuthRequestError("SERVICE_UNAVAILABLE", "The local authentication service is unavailable. Try again when the Worker is running.");
+    throw new AuthRequestError("SERVICE_UNAVAILABLE", "The authentication service is unavailable. Try again shortly.");
   }
 }

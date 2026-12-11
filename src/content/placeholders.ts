@@ -7,7 +7,7 @@ export const placeholders = {
   "PH-HERO-001": {
     id: "PH-HERO-001",
     kind: "image",
-    description: "Illustrative Guam reef photograph shown once, as dataset context, on the Challenge page.",
+    description: "Historical Guam reef photograph and the slot for an approved public sample on the Challenge page.",
     currentValue: {
       src: "/assets/parrotfish-guam.jpg",
       alt: "A school of parrotfish swimming above a coral reef in Guam",
@@ -16,7 +16,7 @@ export const placeholders = {
       height: 808,
       role: "illustrative",
     },
-    replaceWith: "Use a cleared gallery photograph if supplied. Update its dimensions, alt text, credit, role, source, and license.",
+    replaceWith: "Use the organizer-approved representative frame. Set its dimensions, alt text, credit, role, source, and license.",
     status: "placeholder",
     priority: "preferred",
     source: "https://commons.wikimedia.org/wiki/File:Parrotfish_school_over_coral_reef_Guam_2022.png",

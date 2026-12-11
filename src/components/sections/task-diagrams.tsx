@@ -67,27 +67,30 @@ function DetectionDiagram() {
 }
 
 function TrackingDiagram() {
-  const xs = [80, 170, 260, 350];
   const tracks = [
-    { id: 1, color: teal, ys: [190, 160, 150, 115] },
-    { id: 2, color: sand, ys: [80, 95, 70, 55] },
-    { id: 3, color: cloud, ys: [235, 226, 212, 196] },
+    { id: 1, color: teal, path: "M62 163 C89 184 134 189 154 153 S184 92 222 113 S265 161 303 145 S338 106 394 101",
+      positions: [[62, 163], [122, 179], [175, 116], [235, 122], [303, 145], [394, 101]], label: [405, 103] },
+    { id: 2, color: sand, path: "M410 191 C367 223 326 207 291 183 S244 149 211 161 S178 207 136 214 S84 200 58 209",
+      positions: [[410, 191], [353, 210], [291, 183], [219, 158], [159, 206], [58, 209]], label: [22, 228] },
+    { id: 3, color: cloud, path: "M325 62 C302 31 254 30 238 67 S289 110 274 149 S223 175 239 215 S284 236 307 221",
+      positions: [[325, 62], [265, 42], [240, 81], [278, 134], [236, 194], [307, 221]], label: [318, 222] },
   ];
   return (
     <>
-      <Backdrop />
-      {xs.map((x, step) => (
-        <g key={x}>
-          <line x1={x} y1="30" x2={x} y2="240" stroke={cloud} strokeOpacity="0.15" strokeDasharray="3 5" />
-          <text x={x} y="262" fontSize="13" textAnchor="middle" fill={cloud} opacity="0.7">{step === 0 ? "t" : `t+${step}`}</text>
-        </g>
-      ))}
-      {tracks.map(({ id, color, ys }) => (
+      <rect width="480" height="270" rx="12" fill="var(--color-navy)" />
+      <rect x="12" y="12" width="456" height="246" rx="9" fill="none" stroke={cloud} strokeOpacity="0.18" />
+      <text x="27" y="37" fontSize="13" fill={cloud}>Positions across frames</text>
+      {tracks.map(({ id, color, path }) =>
+        <path key={id} d={path} fill="none" stroke={color} strokeWidth="2.5" strokeOpacity="0.8" />)}
+      {tracks.map(({ id, color, positions, label }) => (
         <g key={id}>
-          <polyline points={xs.map((x, i) => `${x},${ys[i]}`).join(" ")} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" />
-          {xs.map((x, i) => <circle key={x} cx={x} cy={ys[i]} r="6.5" fill={color} opacity={0.35 + i * 0.22} />)}
-          <rect x={xs[3] + 14} y={ys[3] - 11} width="46" height="22" rx="4" fill={color} />
-          <text x={xs[3] + 37} y={ys[3] + 4.5} fontSize="13" fontWeight="600" textAnchor="middle" fill="var(--color-navy)">ID {id}</text>
+          {positions.map(([x, y], step) => {
+            const latest = step === positions.length - 1;
+            return <circle key={step} cx={x} cy={y} r={latest ? 7 : 4.5} fill={latest ? color : "var(--color-navy)"}
+              stroke={color} strokeWidth="2" opacity={0.48 + step * 0.104} />;
+          })}
+          <rect x={label[0]} y={label[1] - 12} width="39" height="22" rx="4" fill={color} />
+          <text x={label[0] + 19.5} y={label[1] + 3} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--color-navy)">ID {id}</text>
         </g>
       ))}
     </>

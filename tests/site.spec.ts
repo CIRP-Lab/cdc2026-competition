@@ -123,23 +123,48 @@ test("no page overflows horizontally at phone, tablet, and desktop widths", asyn
   }
 });
 
-test("the gallery route redirects to the Challenge page, which holds one credited contextual photo", async ({ page }) => {
+test("the gallery redirects to the dataset overview without the retired fish-school image", async ({ page }) => {
   await page.goto("/gallery");
   await expect(page).toHaveURL("/challenge");
-  const photos = page.getByRole("main").getByRole("img", { name: /parrotfish/i });
-  await expect(photos).toHaveCount(1);
-  await photos.scrollIntoViewIfNeeded();
-  await expect(photos).toHaveJSProperty("complete", true);
-  expect(await photos.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-  await expect(page.getByText("Illustrative photograph of a reef environment. It is not competition footage.")).toBeVisible();
+  await expect(page.locator("#dataset").getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(page.getByRole("img", { name: /parrotfish/i })).toHaveCount(0);
+  expect(await page.locator("#dataset img").count()).toBeLessThanOrEqual(1);
 });
 
-test("the Challenge page still works when the photo request fails", async ({ page }) => {
-  await page.route("**/_next/image?**", (route) => route.fulfill({ status: 404 }));
+test("the appearance picker and adjacent header controls have distinct hit areas", async ({ page }) => {
   await page.goto("/challenge");
-  await page.locator("#dataset").scrollIntoViewIfNeeded();
-  await expect(page.getByText("Image unavailable").first()).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1, name: "Challenge" })).toBeVisible();
+  const header = page.locator("header").first();
+  const appearance = header.getByLabel("Appearance");
+  for (const width of [320, 390, 768, 1023, 1024, 1279, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(appearance).toBeVisible();
+    const distinct = await appearance.evaluate((select) => {
+      const rect = select.getBoundingClientRect();
+      const elements = [...select.closest("header")!.querySelectorAll("button, a")];
+      return elements.filter((element) => element.getClientRects().length && !element.classList.contains("sr-only"))
+        .every((element) => {
+          const other = element.getBoundingClientRect();
+          if (other.width === 0 || other.height === 0) return true;
+          return rect.right <= other.left || rect.left >= other.right || rect.bottom <= other.top || rect.top >= other.bottom;
+        });
+    });
+    expect(distinct, `Appearance overlaps a header control at ${width}px`).toBe(true);
+    const clickable = await appearance.evaluate((select) => {
+      const rect = select.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === select;
+    });
+    expect(clickable, `Appearance is covered at ${width}px`).toBe(true);
+    const menu = header.getByRole("button", { name: "Open menu" });
+    if (await menu.isVisible()) {
+      await menu.click();
+      await expect(header.getByRole("button", { name: "Close menu" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+  }
+  for (const option of ["light", "dark", "system"]) {
+    await appearance.selectOption(option);
+    await expect(appearance).toHaveValue(option);
+  }
 });
 
 test("the hero is typographic and the overview names the conference with an official link", async ({ page }) => {

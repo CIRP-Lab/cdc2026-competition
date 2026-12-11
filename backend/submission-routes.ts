@@ -10,6 +10,7 @@ import { changeOrganizerSettings, organizerOverview, organizerSettings, organize
 import {
   exportManifest, exportOutcomeInput, exportSelectionInput, exportStatus, prepareExport, readPreparedExport, reportExport, selectedBatches,
 } from "./organizer-exports";
+import { allowsFixtureStorage, closeSubmissionPolicy } from "./portal-environment";
 import { createInput, manifestInput, readSubmissionPolicy } from "./submission-policy";
 import {
   abandonDraft, batchFiles, batchView, closeExpiredDrafts, finalizeBatch, readBatch,
@@ -75,7 +76,8 @@ export function matchSubmissionRoute(method: string, path: string): Action | und
 }
 
 async function submit(request: Request, env: WorkerEnv, actor: Principal, action: Action) {
-  if (env.AUTH_LOCAL !== "true" || !env.SUBMISSIONS) throw new ApiError("NOT_FOUND", actor.headers);
+  const fixtureStorage = allowsFixtureStorage(env);
+  if ((!fixtureStorage && env.PORTAL_ENV !== "production") || !env.SUBMISSIONS) throw new ApiError("NOT_FOUND", actor.headers);
   const db = env.DB;
   const bucket = env.SUBMISSIONS;
   const { role, teamId } = actor.account;
@@ -85,9 +87,17 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
   const result = <T>(value: T, status = 200) => json(value, actor.headers, status);
   const clean = (id: string) => cleanSubmissionObjects(db, bucket, id).catch(() => {});
 
+  if (!fixtureStorage && !["list", "overview", "settings", "read", "receipt"].includes(action.kind)) {
+    throw new ApiError("SUBMISSIONS_CLOSED", actor.headers);
+  }
+  const settingsView = (settings: Awaited<ReturnType<typeof organizerSettings>>) => fixtureStorage ? settings
+    : { ...settings, enabled: false, collectionLocked: true, policy: closeSubmissionPolicy(settings.policy) };
   switch (action.kind) {
-    case "overview": return result(await organizerOverview(db));
-    case "settings": return result(await organizerSettings(db));
+    case "overview": {
+      const overview = await organizerOverview(db);
+      return result({ ...overview, settings: settingsView(overview.settings) });
+    }
+    case "settings": return result(settingsView(await organizerSettings(db)));
     case "update-settings": return result(await changeOrganizerSettings(db, actor, await body(request, settingsInput)));
     case "prepare-export": return result(await prepareExport(db, actor, await body(request, exportSelectionInput)));
     case "read-export": return result(await readPreparedExport(db, actor, action.id));
@@ -100,7 +110,9 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
       const before = query.get("before");
       if (query.size > (before === null ? 0 : 1) || (before !== null && !uuid.test(before))) throw new ApiError("INVALID_INPUT");
       const history = await submissionHistory(db, owner, null, before);
-      return result<TeamSubmissions>({ ...history, policy: await readSubmissionPolicy(db), drafts: await teamDrafts(db, owner) });
+      const policy = await readSubmissionPolicy(db);
+      return result<TeamSubmissions>({ ...history, policy: fixtureStorage ? policy : closeSubmissionPolicy(policy),
+        drafts: fixtureStorage ? await teamDrafts(db, owner) : [] });
     }
   }
 

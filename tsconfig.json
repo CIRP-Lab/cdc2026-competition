@@ -41,6 +41,7 @@
   ],
   "exclude": [
     "node_modules",
+    "portal-out",
     "backend/bindings.generated.d.ts",
     ".next/**/* *.ts",
     ".next-demo/**/* *.ts"

@@ -12,6 +12,7 @@ import { chromium, expect } from "@playwright/test";
 import { getPlatformProxy, unstable_dev, type Unstable_DevWorker } from "wrangler";
 import type { AccountListResponse, AccountResponse, AuthErrorCode, AuthErrorResponse,
   TemporaryPasswordResponse } from "../src/services/auth/contracts";
+import { credentialCodec } from "../backend/credentials";
 import { provisionLocalAccounts } from "../backend/provision";
 import type { TeamListResponse, TeamProfileInput, TeamProfileResponse, TestAccountResetResponse } from "../src/services/profile/contracts";
 import { syntheticPhotos } from "./profile-fixtures";
@@ -66,11 +67,11 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     try { return await action(proxy.env.DB, proxy.env.PHOTOS, proxy.env.SUBMISSIONS); }
     finally { await proxy.dispose(); }
   }
-  async function restart(originValue = origin, local = "true") {
+  async function restart(originValue = origin, local = "true", portalEnv?: "staging" | "production") {
     if (worker) await worker.stop();
     worker = await unstable_dev("tests/fixtures/submission-worker.ts", {
       config, envFiles: [envFile], ip: "127.0.0.1", port: 0, local: true, persist: true, persistTo: state,
-      vars: { AUTH_ORIGIN: originValue, AUTH_LOCAL: local, AUTH_SECRET: secret },
+      vars: { AUTH_ORIGIN: originValue, AUTH_LOCAL: local, AUTH_SECRET: secret, ...(portalEnv ? { PORTAL_ENV: portalEnv } : {}) },
       logLevel: "none", inspect: false,
       experimental: { forceLocal: true, disableDevRegistry: true, disableExperimentalWarning: true, watch: false },
     });
@@ -940,7 +941,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       await worker?.stop();
       worker = undefined;
       await page.reload();
-      await expect(page.getByText(/local authentication service is unavailable/i)).toBeVisible();
+      await expect(page.getByText(/authentication service is unavailable/i)).toBeVisible();
       await expect(page.getByRole("button", { name: /Demo Team/ })).toHaveCount(0);
     } catch (error) {
       let message = error instanceof Error ? error.message : "Browser authentication check failed";
@@ -960,4 +961,40 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   assert.ok(secure.cookies.some((cookie) => cookie.startsWith("__Secure-cdc_auth.session_token=")
     && /;\s*Secure(?:;|$)/i.test(cookie) && /HttpOnly/i.test(cookie) && /SameSite=Lax/i.test(cookie)
     && /Path=\//i.test(cookie) && !/;\s*Domain=/i.test(cookie)));
+
+  await t.test("managed first-use keys and production onboarding locks", async () => {
+    const key = newPassword();
+    const organizerKey = newPassword();
+    const codec = credentialCodec(true);
+    await dbAction(async (db) => {
+      await db.batch([
+        db.prepare(`UPDATE "account" SET password = ? WHERE userId = ?`).bind(await codec.hash(key), testAccount.id),
+        db.prepare(`UPDATE portal_account SET must_change_password = 1 WHERE user_id = ?`).bind(testAccount.id),
+        db.prepare(`UPDATE "account" SET password = ? WHERE userId = (SELECT user_id FROM portal_account WHERE role = 'organizer')`)
+          .bind(await codec.hash(organizerKey)),
+      ]);
+    });
+    await restart(secureOrigin, "false", "production");
+    const client: Client = {};
+    await login("demo-test", key, client, secureOrigin);
+    await denied("/api/team/profile", "PASSWORD_CHANGE_REQUIRED", 403, { client });
+    const offer = (await call<{ key: string; proof: string }>("/api/auth/access-key", { client, method: "POST", origin: secureOrigin })).result;
+    await denied("/api/auth/change-password", "INVALID_INPUT", 400, { client, method: "POST", origin: secureOrigin,
+      data: { currentPassword: key, newPassword: newPassword(), proof: offer.proof } });
+    const rotation = (await call<AccountResponse>("/api/auth/change-password", { client, method: "POST", origin: secureOrigin,
+      data: { currentPassword: key, newPassword: offer.key, proof: offer.proof } })).result;
+    assert.equal(rotation.account.mustChangePassword, false);
+    const policy = (await call<TeamSubmissions>("/api/submissions", { client })).result.policy;
+    assert.ok(Object.values(policy.tasks).every(({ available }) => !available));
+    await denied("/api/submissions", "SUBMISSIONS_CLOSED", 409, { client, method: "POST", origin: secureOrigin });
+    await denied("/api/team/photo", "FORBIDDEN", 403, { client, method: "PUT", origin: secureOrigin,
+      image: { bytes: photos.png, type: "image/png" } });
+    await denied("/api/dataset", "NOT_FOUND", 404, { client });
+    const admin: Client = {};
+    await login("demo-organizer", organizerKey, admin, secureOrigin);
+    const overview = (await call<OrganizerOverview>("/api/admin/submissions/overview", { client: admin })).result;
+    assert.equal(overview.teams.filter((team) => team.eligibility === "competition").length, 4);
+    assert.equal(overview.settings.collectionLocked, true);
+    await denied("/api/admin/competition/settings", "SUBMISSIONS_CLOSED", 409, { client: admin, method: "PATCH", origin: secureOrigin });
+  });
 });

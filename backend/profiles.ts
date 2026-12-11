@@ -106,15 +106,15 @@ export async function saveProfile(db: D1Database, actor: Principal, teamId: stri
   return readProfile(db, teamId, photoMax);
 }
 
-export async function resetTestProfile(db: D1Database, actor: Principal) {
+export async function resetTestProfile(db: D1Database, actor: Principal, label: string) {
   const teamId = await db.prepare("SELECT id FROM team WHERE eligibility = 'test'").first<string>("id");
   if (!teamId) throw new ApiError("NOT_FOUND", actor.headers);
   const now = new Date().toISOString();
   const revision = crypto.randomUUID();
   const [updated] = await db.batch([
-    db.prepare(`UPDATE team SET display_name = 'Demo Test Team', biography = '', updated_at = ?, profile_revision = ?
+    db.prepare(`UPDATE team SET display_name = ?, biography = '', updated_at = ?, profile_revision = ?
       WHERE id = ? AND eligibility = 'test' AND ${activeActor} RETURNING id`)
-      .bind(now, revision, teamId, ...actorBindings(actor)),
+      .bind(label, now, revision, teamId, ...actorBindings(actor)),
     audit(db, "test_team_profile_reset", actor.account.id, null, true),
     db.prepare(`DELETE FROM team_member WHERE team_id = ? AND ${revisionGuard}`).bind(teamId, teamId, revision),
     db.prepare(`DELETE FROM team_photo WHERE team_id = ? AND ${revisionGuard}`).bind(teamId, teamId, revision),

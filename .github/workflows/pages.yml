@@ -7,6 +7,10 @@ on:
         description: Publish the verified artifact to CIRP-Lab GitHub Pages
         type: boolean
         default: false
+      activate_portal_link:
+        description: Show the verified hosted sign-in link after owner approval
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -33,6 +37,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Build and verify the public export
+        env:
+          CDC_PUBLIC_PORTAL_ENABLED: ${{ inputs.activate_portal_link }}
+          CDC_PUBLIC_PORTAL_ORIGIN: ${{ vars.CDC_PUBLIC_PORTAL_ORIGIN }}
         run: |
           repository_name=${GITHUB_REPOSITORY#*/}
           export CDC_BASE_PATH="/$repository_name"

@@ -2,6 +2,7 @@ import { ArrowUpRight, Home, Info, Mail } from "lucide-react";
 import Link from "next/link";
 import { PageIntro } from "@/components/ui/page-intro";
 import { competition } from "@/content/competition";
+import { resolvePublicPortalUrl } from "@/lib/application-mode";
 import { portalPublicCopy } from "@/content/site-copy";
 
 /**
@@ -9,6 +10,7 @@ import { portalPublicCopy } from "@/content/site-copy";
  * It renders no sign-in form, upload control, or account data.
  */
 export function PortalUnavailable() {
+  const portalUrl = resolvePublicPortalUrl(process.env);
   return (
     <>
       <PageIntro eyebrow="Participants and organizers" title={portalPublicCopy.heading} description={portalPublicCopy.lead} />
@@ -19,11 +21,12 @@ export function PortalUnavailable() {
             <p className="notice mt-5">
               <Info size={18} aria-hidden="true" />
               <span>
-                <strong className="block font-semibold text-(--strong)">{portalPublicCopy.status}</strong>
-                {portalPublicCopy.access}
+                <strong className="block font-semibold text-(--strong)">{portalUrl ? "Participant accounts are available" : portalPublicCopy.status}</strong>
+                {portalUrl ? "Sign in with the account your organizer provided." : portalPublicCopy.access}
               </span>
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
+              {portalUrl && <a className="btn btn-primary" href={portalUrl}>Sign in to the hosted portal</a>}
               <Link href="/" className="btn btn-primary">
                 <Home size={16} aria-hidden="true" />
                 Return to the public site

@@ -51,17 +51,18 @@ function CollectionSettings({ settings, onSaved, onError }: {
     <section className="card space-y-4 p-5 sm:p-7" aria-labelledby="collection-settings">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="collection-settings" className="text-xl font-semibold">Submission availability</h2>
-        <button className="btn btn-quiet" type="button" onClick={() => {
+        {!settings.collectionLocked && <button className="btn btn-quiet" type="button" onClick={() => {
           setError("");
           dialog.current?.querySelector("form")?.reset();
           dialog.current?.showModal();
-        }}>Edit availability</button>
+        }}>Edit availability</button>}
       </div>
       <div className="flex flex-wrap gap-2">
         {competitionTasks.map((task) => <StatusChip key={task} variant={policy.tasks[task].available ? "accent" : "pending"}>
           {taskLabels[task]} · {policy.tasks[task].available ? "Open" : "Closed"}
         </StatusChip>)}
       </div>
+      {settings.collectionLocked && <p className="hint">Production collection is closed for onboarding.</p>}
       <p className="text-sm">Collection switch {settings.enabled ? "on" : "off"} · {policy.closesAt
         ? <>Finalize before <time dateTime={policy.closesAt}>{formatHst(policy.closesAt)}</time></> : "No deadline configured"}
         {policy.opensAt && <> · Opens <time dateTime={policy.opensAt}>{formatHst(policy.opensAt)}</time></>}</p>

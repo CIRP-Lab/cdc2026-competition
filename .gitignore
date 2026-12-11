@@ -18,3 +18,6 @@ next-env.d.ts
 !.dev.vars.example
 .next-backend/
 backend/bindings.generated.d.ts
+
+portal-out/
+backend/wrangler.portal-*.json

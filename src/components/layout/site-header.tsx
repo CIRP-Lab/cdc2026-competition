@@ -33,7 +33,7 @@ function isCurrent(pathname: string, href: string) {
 
 export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
   const links = [...navigation, showDemoPortal ? portalEntry : { ...portalEntry, label: "Portal" }];
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/\/$/, "") || "/";
   // The menu is open for one pathname only, so navigating elsewhere closes it without an effect.
   const [openFor, setOpenFor] = useState<string | null>(null);
   const open = openFor === pathname;
@@ -65,11 +65,11 @@ export function SiteHeader({ showDemoPortal }: { showDemoPortal: boolean }) {
       >
         Skip to main content
       </a>
-      <div className="container-page flex h-16 items-center justify-between gap-4">
-        <Link href="/" className="flex items-center gap-3 no-underline">
+      <div className="container-page flex h-16 items-center justify-between gap-2 sm:gap-4">
+        <Link href="/" className="flex min-w-0 items-center gap-2 no-underline sm:gap-3">
           <BrandMark />
-          <span className="leading-tight">
-            <span className="block text-sm font-semibold text-(--strong)">CDC 2026</span>{" "}
+          <span className="min-w-0 leading-tight">
+            <span className="block text-sm font-semibold whitespace-nowrap text-(--strong)">CDC 2026</span>{" "}
             <span className="block text-xs text-(--muted)">Student Competition</span>
           </span>
         </Link>

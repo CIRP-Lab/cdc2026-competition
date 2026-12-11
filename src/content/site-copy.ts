@@ -94,7 +94,7 @@ export const datasetCopy = {
 } as const;
 
 export const photoCopy = {
-  caption: "Illustrative photograph of a reef environment. It is not competition footage.",
+  caption: "Representative frame approved for public display.",
 } as const;
 
 export const timelineCopy = {

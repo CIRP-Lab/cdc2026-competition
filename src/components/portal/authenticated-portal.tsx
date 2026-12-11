@@ -11,6 +11,7 @@ import {
   maximumPasswordLength, minimumPasswordLength, type AccountResponse, type LoginRequest, type PasswordChangeRequest,
   type PortalAccount,
 } from "@/services/auth/contracts";
+import { AccessKeySettings } from "./access-key-settings";
 import { AuthenticatedAccounts } from "./authenticated-accounts";
 import { AuthenticatedSubmissions } from "./authenticated-submissions";
 import { OrganizerDashboard } from "./organizer-overview";
@@ -26,7 +27,7 @@ type Session =
   | { state: "active"; account: PortalAccount }
   | { state: "unavailable"; message: string };
 
-function SignIn({ busy, submit }: { busy: boolean; submit: (values: LoginRequest) => Promise<void> }) {
+function SignIn({ busy, hosted, submit }: { busy: boolean; hosted: boolean; submit: (values: LoginRequest) => Promise<void> }) {
   function handle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
@@ -44,7 +45,7 @@ function SignIn({ busy, submit }: { busy: boolean; submit: (values: LoginRequest
             maxLength={32} spellCheck={false} required disabled={busy} />
         </div>
         <div className="space-y-1.5">
-          <label htmlFor="login-password" className="field-label">Password</label>
+          <label htmlFor="login-password" className="field-label">{hosted ? "Access key" : "Password"}</label>
           <input id="login-password" name="password" className="field" type="password" autoComplete="current-password"
             maxLength={maximumPasswordLength} required disabled={busy} />
         </div>
@@ -106,8 +107,8 @@ const destination = (account: PortalAccount) => account.role === "organizer" ? "
 const needsProfile = (account: PortalAccount) => account.role === "team" && !account.onboardingComplete;
 const landing = (account: PortalAccount) => account.mustChangePassword || needsProfile(account) ? "/account" : destination(account);
 
-export function AuthenticatedPortal() {
-  const path = usePathname();
+export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
+  const path = usePathname().replace(/\/$/, "") || "/";
   const router = useRouter();
   const [session, setSession] = useState<Session>({ state: "loading" });
   const [busy, setBusy] = useState(false);
@@ -166,17 +167,18 @@ export function AuthenticatedPortal() {
   }
 
   async function changePassword(values: PasswordChangeRequest) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setNotice(undefined);
     try {
       const { account } = await authRequest<AccountResponse>("/api/auth/change-password", { method: "POST", body: values });
       setSession({ state: "active", account });
-      setNotice({ message: "Password changed.", error: false });
+      setNotice({ message: hosted ? "Access key activated." : "Password changed.", error: false });
       if (session.state === "active" && session.account.mustChangePassword && path !== landing(account)) {
         router.replace(landing(account));
       }
-    } catch (error) { onError(error); }
+      return true;
+    } catch (error) { onError(error); return false; }
     finally { setBusy(false); }
   }
 
@@ -209,9 +211,9 @@ export function AuthenticatedPortal() {
 
   return (
     <div className="tone-navy min-h-[70svh]">
-      <div className="border-b border-(--line) bg-(--surface-strong)">
+      {!hosted && <div className="border-b border-(--line) bg-(--surface-strong)">
         <p className="container-page py-3 text-sm">Local backend preview. Use only provisioned synthetic accounts.</p>
-      </div>
+      </div>}
       <div className="container-page space-y-6 py-10">
         {account && (
           <nav aria-label="Portal navigation" className="flex flex-wrap items-center gap-2">
@@ -226,9 +228,9 @@ export function AuthenticatedPortal() {
         {session.state === "unavailable" && <Notice tone="error" role="alert">{session.message}</Notice>}
         {session.state === "signed-out" && path === "/login" && (
           <>
-            <PortalHeader title="Sign in" description="Use the account identifier and password provided by the organizers." />
+            <PortalHeader title="Sign in" description={hosted ? "Sign in with your account identifier and access key." : "Use the account identifier and password provided by the organizers."} />
             {session.message && <Notice tone="warning" role="status">{session.message}</Notice>}
-            <SignIn busy={busy} submit={login} />
+            <SignIn busy={busy} hosted={hosted} submit={login} />
           </>
         )}
         {account && settings && (
@@ -239,7 +241,8 @@ export function AuthenticatedPortal() {
             {!account.mustChangePassword && account.role === "team" && (
               <TeamProfileEditor key={account.id} onSaved={profileSaved} onSessionError={onError} />
             )}
-            <CredentialSettings required={account.mustChangePassword} busy={busy} submit={changePassword} />
+            {hosted ? <AccessKeySettings required={account.mustChangePassword} busy={busy} onError={onError} submit={changePassword} />
+              : <CredentialSettings required={account.mustChangePassword} busy={busy} submit={async (values) => { await changePassword(values); }} />}
           </>
         )}
         {account && !settings && admin && account.role !== "organizer" && <Notice tone="error" role="alert">Organizer access is required.</Notice>}
@@ -247,7 +250,7 @@ export function AuthenticatedPortal() {
           <>
             <PortalHeader title={path === "/admin/accounts" ? "Account management" : "Organizer dashboard"}
               description={`Signed in as ${account.displayName}.`} />
-            {path === "/admin/accounts" ? <AuthenticatedAccounts self={account.id} onError={onError} />
+            {path === "/admin/accounts" ? <AuthenticatedAccounts self={account.id} onError={onError} managedKeys={hosted} />
               : <OrganizerDashboard onSessionError={onSubmissionSessionError} />}
           </>
         )}
@@ -255,6 +258,12 @@ export function AuthenticatedPortal() {
           <>
             <PortalHeader title={path === "/submit" ? "Submissions" : "Team dashboard"} description={`Signed in as ${account.displayName}.`}
               actions={account.team?.eligibility === "test" ? <StatusChip>Noncompetitive test team</StatusChip> : undefined} />
+            {hosted && path === "/dashboard" && account.team?.eligibility === "competition" && (
+              <section className="card space-y-2 p-5" aria-labelledby="competition-data-heading">
+                <h2 id="competition-data-heading" className="text-xl font-semibold">Competition data</h2>
+                <p>Scheduled for <time dateTime="2026-12-15T20:00:00Z">December 15, 2026 at 10:00 AM HST</time>. Access will appear here when the organizers release the dataset.</p>
+              </section>
+            )}
             {path === "/submit" ? <AuthenticatedSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
               : <Link href="/submit" className="btn btn-primary">Upload files or review receipts</Link>}
           </>

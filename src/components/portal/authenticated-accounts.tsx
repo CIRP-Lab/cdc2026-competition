@@ -48,7 +48,7 @@ function ProfileInspection({ profile }: { profile: TeamProfile }) {
   );
 }
 
-export function AuthenticatedAccounts({ self, onError }: { self: string; onError: (error: unknown) => void }) {
+export function AuthenticatedAccounts({ self, onError, managedKeys }: { self: string; onError: (error: unknown) => void; managedKeys: boolean }) {
   const [accounts, setAccounts] = useState<PortalAccount[]>();
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [action, setAction] = useState<AccountAction>();
@@ -129,7 +129,7 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
           <table className="w-full min-w-[52rem] text-left text-sm">
             <thead><tr className="border-b border-(--line)">
               <th scope="col" className="py-3">Account</th><th scope="col">Profile</th><th scope="col">Access</th>
-              <th scope="col">Password</th><th scope="col">Actions</th>
+              <th scope="col">{managedKeys ? "Access key" : "Password"}</th><th scope="col">Actions</th>
             </tr></thead>
             {accountGroups.map(({ label, include }) => (
               <tbody key={label} className="divide-y divide-(--line)">
@@ -158,7 +158,7 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
                           {team && <button type="button" className="btn btn-quiet" onClick={() => void open(account, "inspect")}>View profile</button>}
                           <button type="button" className="btn btn-quiet" onClick={() => void open(account, "status")}>{account.active ? "Deactivate" : "Activate"}</button>
                           <button type="button" className="btn btn-quiet" onClick={() => void open(account, "reset-password")}>
-                            Reset password<span className="sr-only"> for {account.displayName}</span>
+                            {managedKeys ? "Reset access key" : "Reset password"}<span className="sr-only"> for {account.displayName}</span>
                           </button>
                           {team?.eligibility === "test" &&
                             <button type="button" className="btn btn-quiet" onClick={() => void open(account, "reset-profile")}>Reset test profile</button>}
@@ -178,11 +178,12 @@ export function AuthenticatedAccounts({ self, onError }: { self: string; onError
         className="tone-navy m-auto max-h-[90svh] w-[min(36rem,calc(100%-2rem))] overflow-y-auto rounded-card border border-(--line) p-6 backdrop:bg-(--overlay)">
         <div className="space-y-4">
           <h2 id="management-action-heading" className="text-xl font-semibold">
-            {password ? "Temporary password" : action ? actionTitle[action.kind] : ""}
+            {password ? (managedKeys ? "Temporary access key" : "Temporary password")
+              : action?.kind === "reset-password" && managedKeys ? "Reset access key?" : action ? actionTitle[action.kind] : ""}
           </h2>
           {password ? (
             <>
-              <p role="status" className="text-sm">Share this password securely with {action?.account.displayName}. It is shown here once.</p>
+              <p role="status" className="text-sm">Share this {managedKeys ? "access key" : "password"} securely with {action?.account.displayName}. It is shown here once.</p>
               <output className="block wrap-anywhere rounded-control border border-(--line) p-3 font-mono">{password}</output>
             </>
           ) : action?.kind === "inspect" ? (

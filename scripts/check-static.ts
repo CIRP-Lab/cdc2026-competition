@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
-import { resolveBasePath } from "../src/lib/application-mode";
+import { resolveBasePath, resolvePublicPortalUrl } from "../src/lib/application-mode";
 
 const basePath = resolveBasePath(process.env.CDC_BASE_PATH);
 const root = path.resolve("out");
@@ -23,7 +23,7 @@ async function main() {
     const content = readFileSync(filename, "utf8");
     assert.ok(!/Invented (detection|tracking|prediction) example|Demo Test Account|demo-team-\d+|Confirm demo submission|Synthetic JSON inspection|Simulated format validation failed/i.test(content), `Demo content in ${filename}`);
     assert.ok(!/PH-(?:[A-Z]+-)+\d+|lorem ipsum|drive\.google\.com|docs\.google\.com/i.test(content), `Placeholder or private resource in ${filename}`);
-    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password)|\/api\/team\/(profile|photo)|\/api\/admin\/teams|\/api\/(?:admin\/)?submissions|\/api\/admin\/competition\/settings|Operational export|Finalize batch|Copy receipt ID|Team onboarding|scrypt-v1/.test(content), `Backend code in ${filename}`);
+    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password|access-key)|\/api\/team\/(profile|photo)|\/api\/admin\/teams|\/api\/(?:admin\/)?submissions|\/api\/admin\/competition\/settings|Operational export|Finalize batch|Copy receipt ID|Team onboarding|scrypt-v1/.test(content), `Backend code in ${filename}`);
   }
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -47,7 +47,7 @@ async function main() {
   try {
     const id = "00000000-0000-4000-8000-000000000001";
     for (const [route, method] of [
-      ["/api/auth/login", "POST"], ["/api/team/profile", "GET"], ["/api/team/photo", "PUT"], ["/api/admin/teams", "GET"],
+      ["/api/auth/login", "POST"], ["/api/auth/access-key", "POST"], ["/api/team/profile", "GET"], ["/api/team/photo", "PUT"], ["/api/admin/teams", "GET"],
       ["/api/submissions", "GET"], ["/api/submissions", "POST"], [`/api/submissions/${id}/files/${id}`, "PUT"],
       [`/api/submissions/${id}/finalize`, "POST"], [`/api/submissions/${id}/receipt`, "GET"],
       ["/api/admin/submissions", "GET"], ["/api/admin/submissions/overview", "GET"],
@@ -91,7 +91,7 @@ async function main() {
 
       assert.equal((await page.goto(`${site}/gallery/`))?.status(), 200);
       await page.waitForURL(`${site}/challenge/`);
-      for (const image of await page.getByRole("main").getByRole("img", { name: /parrotfish/i }).all()) {
+      for (const image of await page.locator("#dataset img").all()) {
         await image.scrollIntoViewIfNeeded();
         await image.evaluate((node) => (node as HTMLImageElement).decode());
         const source = await image.evaluate((node) => (node as HTMLImageElement).currentSrc);
@@ -104,6 +104,10 @@ async function main() {
         assert.equal(response?.status(), 200, route);
         assert.equal(await page.getByRole("heading", { name: "Competition Portal" }).isVisible(), true, route);
         assert.equal(await page.locator("main input, main select, main textarea").count(), 0, route);
+        const portalUrl = resolvePublicPortalUrl(process.env);
+        const link = page.getByRole("link", { name: "Sign in to the hosted portal" });
+        assert.equal(await link.count(), portalUrl ? 1 : 0);
+        if (portalUrl) assert.equal(await link.getAttribute("href"), portalUrl);
         assert.ok(!/Demo Test Account|Sign in to the competition portal|Confirm demo submission/.test(await response.text()), route);
       }
 

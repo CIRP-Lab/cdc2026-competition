@@ -51,6 +51,7 @@ export interface CompetitionSettingsUpdate {
 }
 
 export interface CompetitionSettings extends CompetitionSettingsUpdate {
+  collectionLocked?: boolean;
   policy: SubmissionPolicy;
 }
 

@@ -64,10 +64,12 @@ The workflow only responds to manual dispatch. The build uses the lockfile, sets
 
 ## Live smoke checks and rollback
 
-Open the published URL in a fresh browser with the `/cdc2026-competition/` path. Load Overview, Challenge, Resources, Leaderboard, and Portal through the menu and by direct URL. Confirm the gallery alias redirects to Challenge, the photograph, fonts, and stylesheets load, an unknown URL returns the branded 404 with a working home link, and mobile navigation and appearance work. Verify that `/portal/`, `/login/`, `/dashboard/`, `/submit/`, `/account/`, `/admin/`, `/admin/submissions/`, and `/admin/accounts/` under the Pages prefix all show the unavailable state without credential, upload, or organizer operations. Check the official links and verify that the leaderboard contains no synthetic scores.
+Open the published URL in a fresh browser with the `/cdc2026-competition/` path. Load Overview, Challenge, Resources, Leaderboard, and Portal through the menu and by direct URL. Confirm the gallery alias redirects to Challenge, the approved sample (when supplied), fonts, and stylesheets load, an unknown URL returns the branded 404 with a working home link, and mobile navigation and appearance work. Verify that `/portal/`, `/login/`, `/dashboard/`, `/submit/`, `/account/`, `/admin/`, `/admin/submissions/`, and `/admin/accounts/` under the Pages prefix all show the unavailable state without credential, upload, or organizer operations. Check the official links and verify that the leaderboard contains no synthetic scores.
 
 If a release regresses, identify the last successful deployment and its commit from Actions and the environment history. Revert the offending release changes with an ordinary commit on `main`, preserving the workflow needed to rebuild. Verify the reverted tree with the build-only workflow and repeat the manual approval and smoke checks. Record the rollback commit and run.
 
-## Future live portal
+## Hosted portal link
 
-Keep the live portal on separate server-capable hosting with its own origin and deployment configuration. Its authenticated sessions, role enforcement, database, private file storage, and server-side validation require a separate implementation and review. The Pages workflow should continue to publish the public application. After the live service is approved, update the public portal entry to link to its authorized address.
+The authenticated portal is deployed separately on Cloudflare and controlled through the [Phase 2B.6 production handoff](PHASE2B_PRODUCTION_HANDOFF.md). Pages continues to publish `out/` and uses no Worker secret or storage binding.
+
+After the production portal passes its hosted checks and the owner approves the link, set the repository Actions variable `CDC_PUBLIC_PORTAL_ORIGIN` to the verified HTTPS origin. Dispatch the Pages workflow on `main` with **activate_portal_link** checked and **publish** unchecked for a build-only verification. With publishing approval, dispatch the verified revision again with both inputs checked. Leaving **activate_portal_link** unchecked retains the availability message. Pages itself accepts no credentials or files.

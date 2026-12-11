@@ -1,7 +1,7 @@
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { betterAuth } from "better-auth";
 import { maximumPasswordLength, minimumPasswordLength } from "../src/services/auth/contracts";
-import { hashPassword, verifyPassword } from "./credentials";
+import { credentialCodec } from "./credentials";
 
 export interface WorkerEnv {
   DB: D1Database;
@@ -11,6 +11,7 @@ export interface WorkerEnv {
   PHOTO_RETENTION_SECONDS?: string;
   AUTH_ORIGIN: string;
   AUTH_LOCAL: string;
+  PORTAL_ENV?: "staging" | "production";
   AUTH_SECRET: string;
 }
 
@@ -21,7 +22,9 @@ export const cookiePrefix = "cdc_auth";
 export function configureAuth(env: WorkerEnv) {
   const origin = new URL(env.AUTH_ORIGIN);
   const local = env.AUTH_LOCAL === "true" && origin.protocol === "http:" && origin.hostname === "127.0.0.1";
-  if (!env.AUTH_SECRET || env.AUTH_SECRET.length < 32 || origin.origin !== env.AUTH_ORIGIN ||
+  const invalidHostedMode = env.PORTAL_ENV !== undefined &&
+    (env.AUTH_LOCAL !== "false" || !["staging", "production"].includes(env.PORTAL_ENV));
+  if (invalidHostedMode || !env.AUTH_SECRET || env.AUTH_SECRET.length < 32 || origin.origin !== env.AUTH_ORIGIN ||
       (!local && (env.AUTH_LOCAL === "true" || origin.protocol !== "https:"))) {
     throw new Error("Invalid authentication configuration");
   }
@@ -36,7 +39,7 @@ export function configureAuth(env: WorkerEnv) {
       disableSignUp: true,
       minPasswordLength: minimumPasswordLength,
       maxPasswordLength: maximumPasswordLength,
-      password: { hash: hashPassword, verify: verifyPassword },
+      password: credentialCodec(!!env.PORTAL_ENV),
     },
     advanced: {
       cookiePrefix,

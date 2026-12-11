@@ -10,7 +10,7 @@ const commonHeaders = {
 };
 
 const errors = {
-  INVALID_CREDENTIALS: [401, "The account identifier or password is incorrect."],
+  INVALID_CREDENTIALS: [401, "The account identifier or credential is incorrect."],
   AUTHENTICATION_REQUIRED: [401, "Sign in to continue."],
   SESSION_EXPIRED: [401, "The session expired or was revoked. Sign in again."],
   FORBIDDEN: [403, "This operation is unavailable to the current account."],

@@ -1,6 +1,6 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { ChevronDown, Monitor, Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { appearanceOptions, readAppearance, setAppearance, subscribeAppearance } from "./appearance";
 
@@ -12,19 +12,20 @@ export function ThemeSelector() {
   const Icon = icons[appearance];
 
   return (
-    <label className="relative flex items-center">
+    <label className="relative grid shrink-0 grid-cols-[2rem_minmax(2.8rem,1fr)_1.5rem] items-center">
       <span className="sr-only">Appearance</span>
-      <Icon size={16} aria-hidden="true" className="pointer-events-none absolute left-2.5 text-(--muted)" />
+      <Icon size={16} aria-hidden="true" className="pointer-events-none z-10 col-start-1 row-start-1 justify-self-center text-(--muted)" />
       <select
         value={appearance}
         onChange={(event) => {
           const selected = appearanceOptions.find(({ value }) => value === event.currentTarget.value);
           if (selected) setAppearance(selected.value);
         }}
-        className="min-h-11 rounded-control border border-(--line) bg-(--page) py-1 pr-2 pl-8 text-sm text-(--strong)"
+        className="col-span-3 col-start-1 row-start-1 min-h-11 w-full appearance-none rounded-control border border-(--line) bg-(--page) py-1 pr-6 pl-8 text-sm text-(--strong)"
       >
         {appearanceOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
       </select>
+      <ChevronDown size={14} aria-hidden="true" className="pointer-events-none z-10 col-start-3 row-start-1 justify-self-center text-(--muted)" />
     </label>
   );
 }

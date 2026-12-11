@@ -7,7 +7,7 @@ import {
 } from "../src/services/auth/contracts";
 import { accountById, accountByIdentifier, accountBySession, accountView, audit, listAccounts, type AccountRow } from "./accounts";
 import { absoluteSessionMs, configureAuth, type WorkerEnv } from "./auth";
-import { credentialEmail, hashPassword, temporaryPassword, verifyPassword } from "./credentials";
+import { accessKeyPattern, credentialCodec, credentialEmail, issueAccessKey, temporaryPassword, validAccessKeyOffer } from "./credentials";
 import { ApiError, body, errorResponse, json } from "./http";
 import { activeActor, actorBindings, requireOrganizer, requireReady, type Principal } from "./authorization";
 import { matchProfileRoute, handleProfileRoute } from "./profile-routes";
@@ -21,6 +21,11 @@ const loginBody: z.ZodType<LoginRequest> = z.strictObject({
 const changeBody: z.ZodType<PasswordChangeRequest> = z.strictObject({
   currentPassword: password,
   newPassword: z.string().min(minimumPasswordLength).max(maximumPasswordLength),
+});
+const managedChangeBody = z.strictObject({
+  currentPassword: z.string().regex(accessKeyPattern),
+  newPassword: z.string().regex(accessKeyPattern),
+  proof: z.string().max(80),
 });
 const statusBody: z.ZodType<StatusRequest> = z.strictObject({ active: z.boolean() });
 const accountAction = /^\/api\/admin\/accounts\/([a-z0-9-]{1,64})\/(reset-password|status)$/;
@@ -81,15 +86,22 @@ async function principal(auth: Auth, db: D1Database, headers: Headers): Promise<
   return { account: current, session: identity.session, headers: session.headers };
 }
 
-async function changePassword(request: Request, auth: Auth, db: D1Database, actor: Principal) {
-  const { currentPassword, newPassword } = await body(request, changeBody);
+async function changePassword(request: Request, auth: Auth, env: WorkerEnv, actor: Principal) {
+  const db = env.DB;
+  const managed = !!env.PORTAL_ENV;
+  const codec = credentialCodec(managed);
+  const input = managed ? await body(request, managedChangeBody) : await body(request, changeBody);
+  const { currentPassword, newPassword } = input;
+  if ("proof" in input && !validAccessKeyOffer(env.AUTH_SECRET, [actor.account.id, actor.account.version], newPassword, input.proof as string)) {
+    throw new ApiError("INVALID_INPUT", actor.headers);
+  }
   if (currentPassword === newPassword) throw new ApiError("INVALID_INPUT");
   const oldHash = await db.prepare('SELECT password FROM "account" WHERE providerId = ? AND userId = ?')
     .bind("credential", actor.account.id).first<string>("password");
-  if (!oldHash || !await verifyPassword({ hash: oldHash, password: currentPassword })) {
+  if (!oldHash || !await codec.verify({ hash: oldHash, password: currentPassword })) {
     throw new ApiError("INVALID_CREDENTIALS", actor.headers);
   }
-  const nextHash = await hashPassword(newPassword);
+  const nextHash = await codec.hash(newPassword);
   const [updated] = await db.batch([
     db.prepare(`UPDATE "account" SET password = ?, updatedAt = ?
       WHERE providerId = 'credential' AND userId = ? AND password = ? AND ${activeActor} RETURNING id`)
@@ -100,9 +112,10 @@ async function changePassword(request: Request, auth: Auth, db: D1Database, acto
   return startSession(auth, db, { ...actor.account, version: actor.account.version + 1 }, newPassword, new Headers());
 }
 
-async function resetPassword(db: D1Database, actor: Principal, target: AccountRow) {
+async function resetPassword(env: WorkerEnv, actor: Principal, target: AccountRow) {
+  const db = env.DB;
   const issued = temporaryPassword();
-  const hash = await hashPassword(issued);
+  const hash = await credentialCodec(!!env.PORTAL_ENV).hash(issued);
   const now = new Date().toISOString();
   const [updated] = await db.batch([
     db.prepare(`UPDATE "account" SET password = ?, updatedAt = ?
@@ -142,8 +155,8 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
     const credentials = await body(request, loginBody);
     await throttle(db, credentials.identifier);
     const expected = await accountByIdentifier(db, credentials.identifier);
-    if (!expected?.active) {
-      await hashPassword(credentials.password);
+    if (!expected?.active || (env.PORTAL_ENV && !accessKeyPattern.test(credentials.password))) {
+      await credentialCodec(!!env.PORTAL_ENV).hash(env.PORTAL_ENV ? temporaryPassword() : credentials.password);
       await audit(db, "login_failed", null).run();
       throw new ApiError("INVALID_CREDENTIALS");
     }
@@ -160,7 +173,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   }
 
   const authAction = (method === "GET" && (path === "/api/auth/session" || path === "/api/me" || path === "/api/admin/accounts"))
-    || (method === "POST" && (path === "/api/auth/logout" || path === "/api/auth/change-password"));
+    || (method === "POST" && (path === "/api/auth/logout" || path === "/api/auth/change-password" || (!!env.PORTAL_ENV && path === "/api/auth/access-key")));
   const action = accountAction.exec(path);
   const profileAction = matchProfileRoute(method, path);
   if (!authAction && !profileAction && !submissionAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
@@ -174,7 +187,8 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
     await audit(db, "logout", actor.account.id).run();
     return json({ ok: true }, signedOut.headers);
   }
-  if (path === "/api/auth/change-password") return changePassword(request, auth, db, actor);
+  if (path === "/api/auth/change-password") return changePassword(request, auth, env, actor);
+  if (path === "/api/auth/access-key") return json(issueAccessKey(env.AUTH_SECRET, [actor.account.id, actor.account.version]), actor.headers);
 
   requireReady(actor);
   if (submissionAction) return handleSubmissionRoute(request, env, actor, submissionAction);
@@ -186,7 +200,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   const target = await accountById(db, action[1]);
   if (!target) throw new ApiError("NOT_FOUND", actor.headers);
   if (target.id === actor.account.id) throw new ApiError("FORBIDDEN", actor.headers);
-  if (action[2] === "reset-password") return resetPassword(db, actor, target);
+  if (action[2] === "reset-password") return resetPassword(env, actor, target);
 
   const { active } = await body(request, statusBody);
   const [updated] = await db.batch([

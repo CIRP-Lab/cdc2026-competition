@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DatasetSection } from "@/components/sections/dataset-section";
 import { TaskDetails } from "@/components/sections/task-details";
-import { MediaFrame, ImageCredit } from "@/components/ui/media-frame";
+import { AssetImage } from "@/components/ui/asset-image";
+import { ImageCredit } from "@/components/ui/media-frame";
 import { PageIntro } from "@/components/ui/page-intro";
 import { Section, SectionHeading } from "@/components/ui/section";
 import { officialCompetitionUrl, officialConferenceUrl } from "@/content/competition";
@@ -25,7 +26,8 @@ const sections = [
 
 export default async function ChallengePage() {
   const [competition, tasks] = await Promise.all([competitionData.getCompetition(), competitionData.getTasks()]);
-  const photo = getImageAsset("PH-HERO-001");
+  const asset = getImageAsset("PH-HERO-001");
+  const photo = asset?.role === "competition" ? asset : null;
 
   return (
     <>
@@ -61,7 +63,7 @@ export default async function ChallengePage() {
         <DatasetSection
           photo={photo && (
             <figure>
-              <MediaFrame asset={photo} placeholderId="PH-HERO-001" sizes="(min-width: 1024px) 440px, calc(100vw - 40px)" />
+              <AssetImage asset={photo} sizes="(min-width: 1024px) 440px, calc(100vw - 40px)" />
               <figcaption className="mt-3 text-xs leading-5 text-(--muted)">
                 <span className="block">{photoCopy.caption}</span>
                 <ImageCredit asset={photo} />
