@@ -989,7 +989,8 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     await denied("/api/submissions", "SUBMISSIONS_CLOSED", 409, { client, method: "POST", origin: secureOrigin });
     await denied("/api/team/photo", "FORBIDDEN", 403, { client, method: "PUT", origin: secureOrigin,
       image: { bytes: photos.png, type: "image/png" } });
-    await denied("/api/dataset", "NOT_FOUND", 404, { client });
+    const dataset = (await call<{ state: string }>("/api/dataset", { client })).result;
+    assert.equal(dataset.state, "pending");
     const admin: Client = {};
     await login("demo-organizer", organizerKey, admin, secureOrigin);
     const overview = (await call<OrganizerOverview>("/api/admin/submissions/overview", { client: admin })).result;

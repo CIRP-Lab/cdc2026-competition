@@ -23,7 +23,7 @@ async function main() {
     const content = readFileSync(filename, "utf8");
     assert.ok(!/Invented (detection|tracking|prediction) example|Demo Test Account|demo-team-\d+|Confirm demo submission|Synthetic JSON inspection|Simulated format validation failed/i.test(content), `Demo content in ${filename}`);
     assert.ok(!/PH-(?:[A-Z]+-)+\d+|lorem ipsum|drive\.google\.com|docs\.google\.com/i.test(content), `Placeholder or private resource in ${filename}`);
-    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password|access-key)|\/api\/team\/(profile|photo)|\/api\/admin\/teams|\/api\/(?:admin\/)?submissions|\/api\/admin\/competition\/settings|Operational export|Finalize batch|Copy receipt ID|Team onboarding|scrypt-v1/.test(content), `Backend code in ${filename}`);
+    assert.ok(!/Local backend preview|\/api\/auth\/(login|session|change-password|access-key)|\/api\/team\/(profile|photo)|\/api\/admin\/teams|\/api\/(?:admin\/)?submissions|\/api\/admin\/competition\/settings|\/api\/(?:admin\/)?datasets?\b|Dataset releases|Operational export|Finalize batch|Copy receipt ID|Team onboarding|scrypt-v1/.test(content), `Backend code in ${filename}`);
   }
   const server = createServer((request, response) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -47,7 +47,8 @@ async function main() {
   try {
     const id = "00000000-0000-4000-8000-000000000001";
     for (const [route, method] of [
-      ["/api/auth/login", "POST"], ["/api/auth/access-key", "POST"], ["/api/team/profile", "GET"], ["/api/team/photo", "PUT"], ["/api/admin/teams", "GET"],
+      ["/api/auth/login", "POST"], ["/api/dataset", "GET"], [`/api/dataset/files/${id}`, "GET"],
+      ["/api/admin/datasets", "GET"], [`/api/admin/datasets/${id}/verify`, "GET"], [`/api/admin/datasets/${id}`, "PATCH"], ["/api/auth/access-key", "POST"], ["/api/team/profile", "GET"], ["/api/team/photo", "PUT"], ["/api/admin/teams", "GET"],
       ["/api/submissions", "GET"], ["/api/submissions", "POST"], [`/api/submissions/${id}/files/${id}`, "PUT"],
       [`/api/submissions/${id}/finalize`, "POST"], [`/api/submissions/${id}/receipt`, "GET"],
       ["/api/admin/submissions", "GET"], ["/api/admin/submissions/overview", "GET"],

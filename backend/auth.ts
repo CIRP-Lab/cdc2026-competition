@@ -7,6 +7,7 @@ export interface WorkerEnv {
   DB: D1Database;
   PHOTOS: R2Bucket;
   SUBMISSIONS: R2Bucket;
+  DATASETS?: R2Bucket;
   PHOTO_MAX_BYTES?: string;
   PHOTO_RETENTION_SECONDS?: string;
   AUTH_ORIGIN: string;

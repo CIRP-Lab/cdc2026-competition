@@ -10,6 +10,7 @@ import { absoluteSessionMs, configureAuth, type WorkerEnv } from "./auth";
 import { accessKeyPattern, credentialCodec, credentialEmail, issueAccessKey, temporaryPassword, validAccessKeyOffer } from "./credentials";
 import { ApiError, body, errorResponse, json } from "./http";
 import { activeActor, actorBindings, requireOrganizer, requireReady, type Principal } from "./authorization";
+import { handleDatasetRoute, matchDatasetRoute } from "./dataset-routes";
 import { matchProfileRoute, handleProfileRoute } from "./profile-routes";
 import { matchSubmissionRoute, handleSubmissionRoute } from "./submission-routes";
 
@@ -134,8 +135,9 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   const { pathname: path } = url;
   const { method } = request;
   const submissionAction = matchSubmissionRoute(method, path);
+  const datasetAction = matchDatasetRoute(method, path);
   if (url.search && submissionAction?.kind !== "list") throw new ApiError("INVALID_INPUT");
-  if (method !== "GET" && request.headers.get("origin") !== env.AUTH_ORIGIN) {
+  if (method !== "GET" && !(method === "HEAD" && datasetAction) && request.headers.get("origin") !== env.AUTH_ORIGIN) {
     throw new ApiError("FORBIDDEN");
   }
   if (method === "GET" && path === "/api/health") {
@@ -176,7 +178,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
     || (method === "POST" && (path === "/api/auth/logout" || path === "/api/auth/change-password" || (!!env.PORTAL_ENV && path === "/api/auth/access-key")));
   const action = accountAction.exec(path);
   const profileAction = matchProfileRoute(method, path);
-  if (!authAction && !profileAction && !submissionAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
+  if (!authAction && !profileAction && !submissionAction && !datasetAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
     (method === "PATCH" && action[2] === "status")))) throw new ApiError("NOT_FOUND");
 
   const actor = await principal(auth, db, headers);
@@ -191,6 +193,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   if (path === "/api/auth/access-key") return json(issueAccessKey(env.AUTH_SECRET, [actor.account.id, actor.account.version]), actor.headers);
 
   requireReady(actor);
+  if (datasetAction) return handleDatasetRoute(request, env, actor, datasetAction);
   if (submissionAction) return handleSubmissionRoute(request, env, actor, submissionAction);
   if (profileAction) return handleProfileRoute(request, env, actor, profileAction);
   if (path === "/api/me") return json<AccountResponse>({ account: accountView(actor.account) }, actor.headers);

@@ -88,7 +88,7 @@ The authorized staging Worker was deployed with independent resources. The final
 
 A synthetic PNG and JSON round-tripped through private R2. Anonymous and cross-team reads were denied. Resetting the test identity cleared its receipts and photo while preserving the separate synthetic competition profile. Closure was enforced by the server after the synthetic submission check. The dataset endpoint remained unavailable. Provisioning was checked against the existing six managed staging identities. Production-mode locks passed in isolated Workerd tests. The current staging URL is for operator review with synthetic identities.
 
-On production after approval, repeat the direct login, cookie, onboarding, logout, organizer, role denial and isolated test-reset checks using the designated internal test identity. Confirm `/api/dataset` returns 404, photo uploads remain disabled, submission mutation returns a closed response, and the public Pages build still has no active account workflow. Record actual results separately from the staging results.
+On production after approval, repeat the direct login, cookie, onboarding, logout, organizer, role denial and isolated test-reset checks using the designated internal test identity. Confirm the dataset remains closed according to the [Phase 2B.7 handoff](PHASE2B_DATASET_RELEASE_HANDOFF.md), photo uploads remain disabled, submission mutation returns a closed response, and the public Pages build still has no active account workflow. Record actual results separately from the staging results.
 
 ## Local verification
 
@@ -102,9 +102,9 @@ When an organizer supplies a frame approved for public display, put only that im
 
 The native appearance selector now reserves separate grid space for the current-mode icon, system text and chevron. Chromium baseline captures at 320, 768, 1024 and 1280 pixels did not reproduce a blocked neighboring control. Refreshed browser checks exercise those controls throughout the mobile, tablet and desktop breakpoints. Light, Dark and System selections remain available.
 
-## Dataset authorization for Phase 2B.7
+## Dataset distribution
 
-The release is December 15, 2026 at 10 AM HST, or `2026-12-15T20:00:00Z`. The team dashboard shows the location for future access. The subsequent Worker route should consume the existing `principal` and `requireReady` checks. At request time, check the active session and stable team ID, require `role === "team"` and competition eligibility, and enforce server UTC time and an explicit dataset release setting. Organizer inspection and test fixtures should have dedicated authorized handling. Inactive accounts have their sessions revoked by the existing account controls. Assign dataset objects their own private prefix or approved dedicated binding. Keep storage URLs and keys server-side. Establish download resumption, cache and range behavior and media access separately. This phase deployed no release gate, restricted files or dataset links.
+The [Phase 2B.7 dataset release handoff](PHASE2B_DATASET_RELEASE_HANDOFF.md) covers the dedicated binding, staging, per-team authorization, and the December 15, 2026, 10 AM HST release. This Phase 2B.6 staging deployment itself has no dataset binding or release endpoint.
 
 ## Rollback and recovery
 

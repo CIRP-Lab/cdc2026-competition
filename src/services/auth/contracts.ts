@@ -47,7 +47,13 @@ export type AuthErrorCode =
   | "PREVIEW_UNAVAILABLE"
   | "EXPORT_CONFLICT"
   | "EXPORT_FILENAME_COLLISION"
-  | "SETTINGS_CONFLICT";
+  | "SETTINGS_CONFLICT"
+  | "DATASET_CLOSED"
+  | "DATASET_UNAVAILABLE"
+  | "DATASET_FILE_MISSING"
+  | "DATASET_FILE_MISMATCH"
+  | "DATASET_CONFLICT"
+  | "DATASET_NOT_READY";
 
 export interface AuthErrorResponse { error: { code: AuthErrorCode; message: string } }
 export const minimumPasswordLength = 15;

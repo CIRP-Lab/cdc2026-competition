@@ -36,6 +36,12 @@ const errors = {
   EXPORT_CONFLICT: [409, "This export ID belongs to a different selection. Prepare a new export."],
   EXPORT_FILENAME_COLLISION: [409, "The selection contains a filename collision."],
   SETTINGS_CONFLICT: [409, "Competition settings changed. Reload them before applying your changes."],
+  DATASET_CLOSED: [403, "Dataset downloads are unavailable for this account or release."],
+  DATASET_UNAVAILABLE: [503, "Dataset storage is temporarily unavailable."],
+  DATASET_FILE_MISSING: [404, "The staged dataset file is missing. Contact the organizers."],
+  DATASET_FILE_MISMATCH: [409, "The stored dataset file differs from the verified inventory."],
+  DATASET_CONFLICT: [409, "The release changed or another release for this audience is ready. Refresh first."],
+  DATASET_NOT_READY: [409, "The complete dataset inventory must pass verification before approval."],
   SERVICE_UNAVAILABLE: [503, "Authentication is temporarily unavailable."],
 } as const satisfies Record<AuthErrorCode, readonly [number, string]>;
 
@@ -58,12 +64,16 @@ export function errorResponse(error: unknown): Response {
     handled.authHeaders, errors[handled.code][0]);
 }
 
-export function privateFile(bytes: ReadableStream, type: string, authHeaders: Headers, filename?: string, sha256?: string): Response {
+export function downloadHeaders(type: string, authHeaders: Headers, filename?: string, sha256?: string): Headers {
   const headers = new Headers({ ...commonHeaders, "Content-Type": type });
   for (const cookie of authHeaders.getSetCookie()) headers.append("Set-Cookie", cookie);
   if (filename) headers.set("Content-Disposition", `attachment; filename*=UTF-8''${encodeURIComponent(filename).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`);
   if (sha256) headers.set("X-Content-SHA256", sha256);
-  return new Response(bytes, { headers });
+  return headers;
+}
+
+export function privateFile(bytes: ReadableStream, type: string, authHeaders: Headers, filename?: string, sha256?: string): Response {
+  return new Response(bytes, { headers: downloadHeaders(type, authHeaders, filename, sha256) });
 }
 
 export async function readBytes(

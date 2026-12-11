@@ -14,6 +14,8 @@ import {
 import { AccessKeySettings } from "./access-key-settings";
 import { AuthenticatedAccounts } from "./authenticated-accounts";
 import { AuthenticatedSubmissions } from "./authenticated-submissions";
+import { DatasetPanel } from "./dataset-panel";
+import { OrganizerDatasetsPanel } from "./organizer-datasets";
 import { OrganizerDashboard } from "./organizer-overview";
 import { OrganizerSubmissions } from "./organizer-submissions";
 import { PortalHeader } from "./portal-header";
@@ -152,7 +154,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
     if (session.state !== "active") return;
     const { account } = session;
     if (account.mustChangePassword && path !== "/account") router.replace("/account");
-    else if (path === "/login" || path === "/portal" || path === "/dashboard" && needsProfile(account)) router.replace(landing(account));
+    else if (path === "/login" || path === "/portal") router.replace(landing(account));
   }, [path, router, session]);
 
   async function login(values: LoginRequest) {
@@ -200,7 +202,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
 
   const account = session.state === "active" ? session.account : null;
   const admin = path === "/admin" || path === "/admin/accounts" || path === "/admin/submissions";
-  const settings = path === "/account" || account?.mustChangePassword || (path === "/dashboard" && account && needsProfile(account));
+  const settings = path === "/account" || account?.mustChangePassword;
   const links = !account || account.mustChangePassword ? [] : [
     { url: destination(account), label: "Dashboard" },
     ...(account?.role === "organizer" ? [{ url: "/admin/accounts", label: "Account management" }] : []),
@@ -239,7 +241,10 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
               description={`Signed in as ${account.displayName}.`} />
             <p className="text-sm text-(--body)">Login identifier <span className="font-mono font-medium">{account.identifier}</span></p>
             {!account.mustChangePassword && account.role === "team" && (
-              <TeamProfileEditor key={account.id} onSaved={profileSaved} onSessionError={onError} />
+              <>
+                <TeamProfileEditor key={account.id} onSaved={profileSaved} onSessionError={onError} />
+                {needsProfile(account) && <DatasetPanel key={`${account.id}-onboarding`} isTest={account.team?.eligibility === "test"} onSessionError={onSubmissionSessionError} />}
+              </>
             )}
             {hosted ? <AccessKeySettings required={account.mustChangePassword} busy={busy} onError={onError} submit={changePassword} />
               : <CredentialSettings required={account.mustChangePassword} busy={busy} submit={async (values) => { await changePassword(values); }} />}
@@ -251,18 +256,21 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
             <PortalHeader title={path === "/admin/accounts" ? "Account management" : "Organizer dashboard"}
               description={`Signed in as ${account.displayName}.`} />
             {path === "/admin/accounts" ? <AuthenticatedAccounts self={account.id} onError={onError} managedKeys={hosted} />
-              : <OrganizerDashboard onSessionError={onSubmissionSessionError} />}
+              : <>
+                <OrganizerDatasetsPanel onSessionError={onSubmissionSessionError} />
+                <OrganizerDashboard onSessionError={onSubmissionSessionError} />
+              </>}
           </>
         )}
         {account && !settings && account.role === "team" && (path === "/dashboard" || path === "/submit") && (
           <>
             <PortalHeader title={path === "/submit" ? "Submissions" : "Team dashboard"} description={`Signed in as ${account.displayName}.`}
               actions={account.team?.eligibility === "test" ? <StatusChip>Noncompetitive test team</StatusChip> : undefined} />
-            {hosted && path === "/dashboard" && account.team?.eligibility === "competition" && (
-              <section className="card space-y-2 p-5" aria-labelledby="competition-data-heading">
-                <h2 id="competition-data-heading" className="text-xl font-semibold">Competition data</h2>
-                <p>Scheduled for <time dateTime="2026-12-15T20:00:00Z">December 15, 2026 at 10:00 AM HST</time>. Access will appear here when the organizers release the dataset.</p>
-              </section>
+            {path === "/dashboard" && (
+              <>
+                {needsProfile(account) && <Link href="/account" className="btn btn-quiet">Complete your team profile</Link>}
+                <DatasetPanel key={account.id} isTest={account.team?.eligibility === "test"} onSessionError={onSubmissionSessionError} />
+              </>
             )}
             {path === "/submit" ? <AuthenticatedSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
               : <Link href="/submit" className="btn btn-primary">Upload files or review receipts</Link>}
