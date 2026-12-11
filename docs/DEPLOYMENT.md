@@ -70,7 +70,7 @@ If a release regresses, identify the last successful deployment and its commit f
 
 ## Hosted portal link
 
-The authenticated portal is deployed separately on Cloudflare and controlled through the [Phase 2B.6 production handoff](PHASE2B_PRODUCTION_HANDOFF.md). Pages continues to publish `out/` and uses no Worker secret or storage binding.
+The authenticated portal is deployed separately on Cloudflare and controlled through the [Phase 2B.8 activation handoff](PHASE2B_ACTIVATION_HANDOFF.md). Pages continues to publish `out/` and uses no Worker secret or storage binding.
 
 After the production portal passes its hosted checks and the owner approves the link, set the repository Actions variable `CDC_PUBLIC_PORTAL_ORIGIN` to the verified HTTPS origin. Dispatch the Pages workflow on `main` with **activate_portal_link** checked and **publish** unchecked for a build-only verification. With publishing approval, dispatch the verified revision again with both inputs checked. Leaving **activate_portal_link** unchecked retains the availability message. Pages itself accepts no credentials or files.
 

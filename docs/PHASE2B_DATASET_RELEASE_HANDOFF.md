@@ -2,7 +2,7 @@
 
 The local portal stages and approves a private dataset release, enforces its schedule on the server, and streams authorized downloads. The confirmed production release time is **December 15, 2026 at 10:00 AM HST** (`2026-12-15T20:00:00Z`). Set it in the approved inventory manifest. The Worker reevaluates the time on each request, so launch requires no scheduled job.
 
-This phase used local Wrangler. The existing Phase 2B.6 staging deployment is unchanged. Workers Paid approval, the production storage decision, real dataset staging, and hosted download tests remain pending.
+This phase used local Wrangler. The existing Phase 2B.6 staging deployment is unchanged. At that point the production storage decision, real dataset staging, and hosted download tests remained pending. See the [Phase 2B.8 activation handoff](PHASE2B_ACTIVATION_HANDOFF.md) for current evidence and the Workers Free deployment policy.
 
 ## Release and access
 
@@ -50,7 +50,7 @@ Start `npm run auth:worker` and `npm run auth:frontend` in separate terminals. S
 
 ## Production activation after approval
 
-1. Confirm deployment authorization and Workers Paid in the CIRP-Lab dashboard. Verify `npx wrangler whoami`, the target account, and R2. Follow the [Phase 2B.6 handoff](PHASE2B_PRODUCTION_HANDOFF.md#production-commands-after-written-authorization) for the Worker, D1, HTTPS origin, and secret. Preserve the established authentication scheme.
+1. Confirm deployment authorization and the current plan in the CIRP-Lab dashboard. Workers Free is preferred for the managed access-key portal. Verify `npx wrangler whoami`, the target account, and R2. Follow the [Phase 2B.6 handoff](PHASE2B_PRODUCTION_HANDOFF.md#production-commands-after-written-authorization) for the Worker, D1, HTTPS origin, and secret. Preserve the established authentication scheme.
 2. If private R2 is selected and the dedicated bucket is missing, create it with `npx wrangler r2 bucket create cdc2026-datasets`. Verify `npx wrangler r2 bucket dev-url get cdc2026-datasets` and `npx wrangler r2 bucket domain list cdc2026-datasets`. Keep the public URL disabled and the custom-domain list empty. A hosted rehearsal uses a separate bucket.
 3. Add the dedicated `DATASETS` binding. For an existing ignored production config, add `{ "binding": "DATASETS", "bucket_name": "cdc2026-datasets" }` to its `r2_buckets` list while preserving its other values. For a new config, pass the bucket name to the generator.
 
