@@ -1,3 +1,5 @@
+> Historical reference. The private Phase 3.1 competition operating manual supersedes deployment and release instructions here.
+
 # Phase 2B.8 activation handoff
 
 The competition dataset release is **Tuesday, December 15, 2026 at 10:00 AM HST** (`2026-12-15T20:00:00Z`). Publishable Pages assets and the authenticated Cloudflare portal have separate builds and approvals. The production portal starts with submissions and photo uploads closed. Use the organizer's dataset approval only after confirming the private inventory and the scheduled time.

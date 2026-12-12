@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { datasetManifest, datasetObjectKey } from "../backend/dataset-manifest";
+import { checkSchedule, datasetManifest, datasetObjectKey } from "../backend/dataset-manifest";
 import { datasetState, parseDatasetRange } from "../backend/datasets";
 
 const timestamp = "2026-12-15T20:00:00.000Z";
@@ -19,6 +19,23 @@ test("dataset release requires readiness, a valid schedule and the inclusive ser
   assert.equal(datasetState({ ...release, state: "suspended" }, at + 1000, true), "unavailable");
   assert.equal(datasetState({ ...release, releaseAt: "2026-02-30T20:00:00.000Z" }, at, true), "unavailable");
   assert.equal(datasetState(release, at, false), "unavailable");
+});
+
+test("production competition floor and exact initial preflight leave synthetic scheduling independent", () => {
+  const early = { ...release, releaseAt: new Date(at - 1).toISOString() };
+  const delayed = { ...release, releaseAt: new Date(at + 1).toISOString() };
+  assert.throws(() => checkSchedule(early, early.releaseAt));
+  assert.throws(() => checkSchedule(delayed));
+  checkSchedule(release);
+  checkSchedule(delayed, delayed.releaseAt);
+  checkSchedule({ ...early, audience: "test" });
+  assert.equal(datasetState(early, at, true, true), "unavailable");
+  assert.equal(datasetState({ ...early, audience: "test" }, at, true, true), "available");
+  assert.equal(datasetState(early, at, true, false), "available");
+  assert.equal(datasetState(release, at - 1, true, true), "scheduled");
+  assert.equal(datasetState(release, at, true, true), "available");
+  assert.equal(datasetState(release, at + 1, true, true), "available");
+  assert.equal(datasetState(delayed, at, true, true), "scheduled");
 });
 
 test("single byte ranges handle open ends, suffixes, invalid requests and exact lengths", () => {

@@ -21,6 +21,8 @@ test("managed keys use their own credential format and rotation proof is bound t
 });
 
 test("hosted provisioning chooses the intended scope and preserves existing managed accounts", async () => {
+  const bootstrap = await hostedProvisioningPlan("production", [], true);
+  assert.deepEqual(bootstrap.credentials.map(row => row.identifier), ["organizer", "test"]);
   const plan = await hostedProvisioningPlan("production", []);
   assert.equal(plan.credentials.map((entry) => entry.identifier).join(","), "team-01,team-02,team-03,team-04,organizer,test");
   assert.ok(plan.credentials.every((entry) => !plan.sql.includes(entry.temporaryAccessKey)));

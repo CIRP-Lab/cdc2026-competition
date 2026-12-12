@@ -20,7 +20,7 @@
     "build:demo": "CDC_APP_MODE=demo next build",
     "start:demo": "CDC_APP_MODE=demo next start --hostname 127.0.0.1",
     "test:e2e:demo": "CDC_APP_MODE=demo playwright test",
-    "build:portal": "CDC_STATIC_EXPORT=false CDC_BASE_PATH= CDC_WORKERS_PORTAL_EXPORT=true next build --webpack",
+    "build:portal": "CDC_STATIC_EXPORT=false CDC_BASE_PATH= CDC_WORKERS_PORTAL_EXPORT=true next build && cp backend/portal-headers portal-out/_headers && node --import tsx scripts/check-portal.ts",
     "portal:config": "node --import tsx scripts/portal-config.ts",
     "portal:provision": "node --import tsx scripts/portal-provision.ts",
     "build:static": "CDC_STATIC_EXPORT=true next build",

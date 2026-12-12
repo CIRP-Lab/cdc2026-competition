@@ -1,3 +1,5 @@
+> Historical reference. The private Phase 3.1 competition operating manual supersedes deployment and release instructions here.
+
 # Phase 2B.6 Cloudflare handoff
 
 As of December 10, 2026 HST, the authorized staging portal is live on Workers Free. It uses isolated D1 and private R2, and contains synthetic accounts and fixtures only. Production provisioning, deployment, real account issuance, and Pages link activation require the owner's separate authorization. [Open staging](https://cdc2026-portal-staging.cirp-lab.workers.dev/login/)

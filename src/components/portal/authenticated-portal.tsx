@@ -13,6 +13,7 @@ import {
 } from "@/services/auth/contracts";
 import { AccessKeySettings } from "./access-key-settings";
 import { AuthenticatedAccounts } from "./authenticated-accounts";
+import { competition } from "@/content/competition";
 import { AuthenticatedSubmissions } from "./authenticated-submissions";
 import { DatasetPanel } from "./dataset-panel";
 import { OrganizerDatasetsPanel } from "./organizer-datasets";
@@ -119,7 +120,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
   const onError = useCallback((error: unknown) => {
     if (!(error instanceof AuthRequestError)) return;
     if (error.code === "AUTHENTICATION_REQUIRED" || error.code === "SESSION_EXPIRED") {
-      setSession({ state: "signed-out", message: error.code === "SESSION_EXPIRED" ? error.message : undefined });
+      setSession({ state: "signed-out", message: error.code === "SESSION_EXPIRED" ? error.message : "Session expired. Sign in again." });
     } else {
       setNotice({ message: error.message, error: true });
     }
@@ -213,7 +214,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
 
   return (
     <div className="tone-navy min-h-[70svh]">
-      {!hosted && <div className="border-b border-(--line) bg-(--surface-strong)">
+      {process.env.CDC_RESOLVED_HOSTED !== "true" && !hosted && <div className="border-b border-(--line) bg-(--surface-strong)">
         <p className="container-page py-3 text-sm">Local backend preview. Use only provisioned synthetic accounts.</p>
       </div>}
       <div className="container-page space-y-6 py-10">
@@ -234,6 +235,9 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
             {session.message && <Notice tone="warning" role="status">{session.message}</Notice>}
             <SignIn busy={busy} hosted={hosted} submit={login} />
           </>
+        )}
+        {hosted && account?.role !== "organizer" && (
+          <p className="text-sm">Competition submissions are closed. For access or download help, contact <a className="underline" href={`mailto:${competition.contact}`}>{competition.contact}</a>. Never send an access key by email.</p>
         )}
         {account && settings && (
           <>
@@ -257,6 +261,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
               description={`Signed in as ${account.displayName}.`} />
             {path === "/admin/accounts" ? <AuthenticatedAccounts self={account.id} onError={onError} managedKeys={hosted} />
               : <>
+                {hosted && <p>Check the four competition accounts and support requests. Verify the inventory and both release times with a second reviewer before approval. Suspend downloads if anything changes.</p>}
                 <OrganizerDatasetsPanel onSessionError={onSubmissionSessionError} />
                 <OrganizerDashboard onSessionError={onSubmissionSessionError} />
               </>}
@@ -273,7 +278,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
               </>
             )}
             {path === "/submit" ? <AuthenticatedSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
-              : <Link href="/submit" className="btn btn-primary">Upload files or review receipts</Link>}
+              : <Link href="/submit" className={hosted ? "btn btn-quiet" : "btn btn-primary"}>{hosted ? "Review submission history" : "Upload files or review receipts"}</Link>}
           </>
         )}
         {account && !settings && path === "/admin/submissions" && account.role === "organizer" && (

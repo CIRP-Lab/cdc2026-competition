@@ -11,8 +11,8 @@ import { formatHst } from "./submission-receipts";
 
 const messages: Record<DatasetState, { label: string; text: string }> = {
   pending: { label: "Dataset release pending", text: "The organizers are preparing the release." },
-  scheduled: { label: "Release scheduled", text: "Files will become available at the scheduled release time." },
-  available: { label: "Dataset available", text: "Save the dataset locally. If a transfer is interrupted, use your browser’s resume or retry action." },
+  scheduled: { label: "Release scheduled", text: "Refresh dataset status at the scheduled time. If your session expires, sign in again." },
+  available: { label: "Dataset available", text: "The release is open. Each file is checked when you download it. Save the dataset locally. If a transfer is interrupted, use your browser’s resume or retry action." },
   unavailable: { label: "Download unavailable", text: "Dataset downloads are currently unavailable. Refresh for the latest status." },
 };
 
@@ -23,10 +23,7 @@ export function DatasetPanel({ isTest, onSessionError }: { isTest: boolean; onSe
 
   useEffect(() => {
     const controller = new AbortController();
-    let running = false;
     async function load() {
-      if (running) return;
-      running = true;
       try {
         const current = await authRequest<DatasetStatus>("/api/dataset", { signal: controller.signal });
         if (controller.signal.aborted) return;
@@ -37,11 +34,10 @@ export function DatasetPanel({ isTest, onSessionError }: { isTest: boolean; onSe
           setStatus(undefined);
           setError(true);
         }
-      } finally { running = false; }
+      }
     }
     void Promise.resolve().then(load);
-    const timer = window.setInterval(() => void load(), 30_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    return () => controller.abort();
   }, [refresh, onSessionError]);
 
   const message = status && messages[status.state];

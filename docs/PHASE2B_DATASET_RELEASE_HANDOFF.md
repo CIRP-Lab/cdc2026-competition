@@ -1,3 +1,5 @@
+> Historical reference. The private Phase 3.1 competition operating manual supersedes deployment and release instructions here.
+
 # Phase 2B.7 dataset release handoff
 
 The local portal stages and approves a private dataset release, enforces its schedule on the server, and streams authorized downloads. The confirmed production release time is **December 15, 2026 at 10:00 AM HST** (`2026-12-15T20:00:00Z`). Set it in the approved inventory manifest. The Worker reevaluates the time on each request, so launch requires no scheduled job.

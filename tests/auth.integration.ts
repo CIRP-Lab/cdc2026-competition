@@ -12,6 +12,7 @@ import { chromium, expect } from "@playwright/test";
 import { getPlatformProxy, unstable_dev, type Unstable_DevWorker } from "wrangler";
 import type { AccountListResponse, AccountResponse, AuthErrorCode, AuthErrorResponse,
   TemporaryPasswordResponse } from "../src/services/auth/contracts";
+import { organizerRecoveryPlan, provisioningInventory } from "../backend/hosted-provisioning";
 import { credentialCodec } from "../backend/credentials";
 import { provisionLocalAccounts } from "../backend/provision";
 import type { TeamListResponse, TeamProfileInput, TeamProfileResponse, TestAccountResetResponse } from "../src/services/profile/contracts";
@@ -864,6 +865,10 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   await denied("/api/auth/login", "RATE_LIMITED", 429,
     { method: "POST", data: { identifier: "rate-limit-test", password: newPassword() } });
 
+  await dbAction(async db => { await db.prepare("UPDATE login_attempt SET window_start=0").run(); });
+  await denied("/api/auth/login", "INVALID_CREDENTIALS", 401,
+    { method: "POST", data: { identifier: "rate-limit-test", password: newPassword() } });
+
   await t.test("browser onboarding, private photos, submission retry, receipts, organizer download, and session expiry", async () => {
     assert.ok(worker);
     frontend = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", String(port)], {
@@ -1097,10 +1102,70 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     const dataset = (await call<{ state: string }>("/api/dataset", { client })).result;
     assert.equal(dataset.state, "pending");
     const admin: Client = {};
-    await login("demo-organizer", organizerKey, admin, secureOrigin);
+    const organizerId = (await login("demo-organizer", organizerKey, admin, secureOrigin)).result.account.id;
     const overview = (await call<OrganizerOverview>("/api/admin/submissions/overview", { client: admin })).result;
     assert.equal(overview.teams.filter((team) => team.eligibility === "competition").length, 4);
     assert.equal(overview.settings.collectionLocked, true);
     await denied("/api/admin/competition/settings", "SUBMISSIONS_CLOSED", 409, { client: admin, method: "PATCH", origin: secureOrigin });
+
+    // Use the synthetic staging identity in the production-mode Worker.
+    const recovery = await dbAction(async (db) => {
+      const rows = (await db.prepare(provisioningInventory).all<Parameters<typeof organizerRecoveryPlan>[1][number]>()).results;
+      await assert.rejects(organizerRecoveryPlan("staging", rows, testAccount.id));
+      const plan = await organizerRecoveryPlan("staging", rows, organizerId);
+      await db.prepare(plan.sql).run();
+      await assert.rejects(db.prepare(plan.sql).run());
+      assert.equal(await db.prepare("SELECT count(*) AS n FROM security_event WHERE kind='operator_recovery' AND target_id=?")
+        .bind(organizerId).first("n"), 1);
+      return plan.credentials[0].temporaryAccessKey;
+    });
+    sensitive.add(recovery);
+    await denied("/api/auth/session", "SESSION_EXPIRED", 401, { client: admin });
+    await denied("/api/auth/login", "INVALID_CREDENTIALS", 401, { method: "POST", origin: secureOrigin,
+      data: { identifier: "demo-organizer", password: organizerKey } });
+    const recovered: Client = {};
+    const restored = (await login("demo-organizer", recovery, recovered, secureOrigin)).result.account;
+    assert.equal(restored.id, organizerId);
+    assert.equal(restored.mustChangePassword, true);
+    await denied("/api/admin/accounts", "PASSWORD_CHANGE_REQUIRED", 403, { client: recovered });
+    const fresh = (await call<{ key: string; proof: string }>("/api/auth/access-key", { client: recovered, method: "POST", origin: secureOrigin })).result;
+    await call("/api/auth/change-password", { client: recovered, method: "POST", origin: secureOrigin,
+      data: { currentPassword: recovery, newPassword: fresh.key, proof: fresh.proof } });
+    await call("/api/admin/accounts", { client: recovered });
+    await denied("/api/auth/login", "INVALID_CREDENTIALS", 401, { method: "POST", origin: secureOrigin,
+      data: { identifier: "demo-organizer", password: recovery } });
+
+    const ids = ["01", "02", "03", "04"].map(n => "demo-team-" + n);
+    const keys = ids.map(() => newPassword());
+    await dbAction(async db => {
+      await db.prepare("DELETE FROM login_attempt").run();
+      for (const [i, id] of ids.entries()) {
+        await db.prepare('UPDATE "account" SET password=? WHERE userId=(SELECT user_id FROM portal_account WHERE login_identifier=?)')
+          .bind(await codec.hash(keys[i]), id).run();
+      }
+    });
+    const clients = ids.map((): Client => ({}));
+    await Promise.all(ids.map((id, i) => login(id, keys[i], clients[i], secureOrigin)));
+    const release = randomUUID();
+    const file = randomUUID();
+    await dbAction(async db => {
+      await db.prepare(`INSERT INTO dataset_release(id,audience,title,release_at,expected_files,created_at,updated_at)
+        VALUES (?, 'competition', 'Synthetic early', '2026-12-15T19:59:59.999Z', 1, 'now', 'now')`).bind(release).run();
+      await db.prepare(`INSERT INTO dataset_file(id,release_id,filename,media_type,byte_length,etag,sha256)
+        VALUES (?, ?, 'fixture.txt', 'text/plain', 1, ?, ?)`).bind(file, release, "a".repeat(32), "b".repeat(64)).run();
+    });
+    await denied(`/api/admin/datasets/${release}`, "DATASET_NOT_READY", 409, { client: recovered, method: "PATCH",
+      origin: secureOrigin, data: { state: "ready", revision: 1 } });
+    await dbAction(db => db.prepare("UPDATE dataset_release SET state='ready' WHERE id=?").bind(release).run());
+    assert.equal((await call<{state: string}>("/api/dataset", { client: clients[0] })).result.state, "unavailable");
+    await denied(`/api/dataset/files/${file}`, "DATASET_CLOSED", 403, { client: clients[0] });
+    await dbAction(async db => {
+      await db.prepare("UPDATE login_attempt SET attempts=60 WHERE bucket='global'").run();
+    });
+    await denied("/api/auth/login", "RATE_LIMITED", 429, { method: "POST", origin: secureOrigin, data: { identifier: ids[0], password: keys[0] } });
+    await dbAction(async db => {
+      await db.prepare("UPDATE login_attempt SET window_start=0 WHERE bucket='global'").run();
+    });
+    await login(ids[0], keys[0], {}, secureOrigin);
   });
 });

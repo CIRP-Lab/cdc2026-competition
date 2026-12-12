@@ -97,6 +97,9 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
       {!state && !error && <p role="status">Loading submissions…</p>}
       {state && (
         <>
+          {process.env.CDC_RESOLVED_HOSTED === "true" && !Object.values(state.policy.tasks).some((task) => task.available)
+            ? <Notice tone="info">Collection is closed. Existing receipts confirm collection only, not format validation.</Notice>
+            : <>
           <div className="card flex flex-wrap items-start justify-between gap-4 p-5">
             <label className="flex items-start gap-3">
               <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.currentTarget.checked)}
@@ -122,6 +125,7 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
               acknowledged={acknowledged && !error} policy={state.policy} draft={state.drafts.find((draft) => draft.task === id)}
               onBatch={updateDraft} onFinalize={finalized} onSessionError={onSessionError} onRefresh={() => void load()} />)}
           </div>
+          </>}
           <section className="space-y-3" aria-labelledby="submission-history">
             <h2 className="text-xl font-semibold" id="submission-history">Submission history</h2>
             <HistoryList history={state} onSessionError={onSessionError} />

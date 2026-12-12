@@ -77,12 +77,13 @@ async function routeDataset(request: Request, env: WorkerEnv, actor: Principal, 
   const db = env.DB;
   const storage = env.DATASETS && r2DatasetStorage(env.DATASETS);
   const now = Date.now();
+  const production = env.AUTH_LOCAL !== "true" && env.PORTAL_ENV !== "staging";
   if (action.kind === "status" || action.kind === "download") {
     const { role, teamId, eligibility } = actor.account;
     if (role !== "team" || !teamId || !eligibility) throw new ApiError("FORBIDDEN");
     const release = await teamRelease(db, eligibility);
-    const state = datasetState(release, now, !!storage);
-    const releaseAt = release && Number.isFinite(Date.parse(release.releaseAt)) ? release.releaseAt : null;
+    const state = datasetState(release, now, !!storage, production);
+    const releaseAt = state !== "unavailable" && release && Number.isFinite(Date.parse(release.releaseAt)) ? release.releaseAt : null;
     if (!release || !storage || state !== "available") {
       if (action.kind === "download") throw new ApiError("DATASET_CLOSED");
       return json<DatasetStatus>({ state, releaseAt }, actor.headers);
@@ -105,20 +106,20 @@ async function routeDataset(request: Request, env: WorkerEnv, actor: Principal, 
   requireOrganizer(actor);
   if (action.kind === "organizer-list") {
     const releases = (await listReleases(db)).map((row) => ({
-      ...row, files: [], participantState: datasetState(row, now, !!storage),
+      ...row, files: [], participantState: datasetState(row, now, !!storage, production),
     }));
     return json<OrganizerDatasets>({ storageConfigured: !!storage, releases }, actor.headers);
   }
   const release = await findRelease(db, action.releaseId);
   const files = await releaseFiles(db, release.id);
   if (action.kind === "organizer-detail") {
-    return json({ ...release, participantState: datasetState(release, now, !!storage), files: files.map(publicFile) }, actor.headers);
+    return json({ ...release, participantState: datasetState(release, now, !!storage, production), files: files.map(publicFile) }, actor.headers);
   }
   if (action.kind === "change") {
     const input = await body(request, changeInput);
     if (input.revision !== release.revision) throw new ApiError("DATASET_CONFLICT");
     if (input.state === "ready") {
-      if (!storage || datasetState({ ...release, state: "ready" }, now, !!storage) === "unavailable"
+      if (!storage || datasetState({ ...release, state: "ready" }, now, !!storage, production) === "unavailable"
         || !(await verifyDataset(storage, release, files)).complete) throw new ApiError("DATASET_NOT_READY");
     }
     await setReleaseState(db, actor, release, input.state);

@@ -3,11 +3,12 @@ import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
-import { hostedProvisioningPlan, provisioningInventory } from "../backend/hosted-provisioning";
+import { hostedProvisioningPlan, organizerRecoveryPlan, provisioningInventory } from "../backend/hosted-provisioning";
 
 const execute = promisify(execFile);
 async function run() {
-  const [stage, output] = process.argv.slice(2);
+  const [stage, output, mode = "all", expectedId, ...extra] = process.argv.slice(2);
+  if (!["all", "bootstrap", "recover"].includes(mode) || extra.length || (mode === "recover" ? !expectedId : expectedId !== undefined)) throw new Error();
   if ((stage !== "production" && stage !== "staging") || !output) throw new Error("Supply staging or production and an unused private output path.");
   const configPath = `backend/wrangler.portal-${stage}.json`;
   const settings = JSON.parse(await readFile(configPath, "utf8"));
@@ -31,8 +32,10 @@ async function run() {
     if (!result?.success || !Array.isArray(result.results)) throw new Error("Could not verify the account inventory.");
     return result.results;
   }
-  const plan = await hostedProvisioningPlan(stage, await inventory());
-  if (!plan.credentials.length) { console.log("All six hosted accounts exist. Their credentials are unchanged."); return; }
+  const before = await inventory();
+  const plan = mode === "recover" ? await organizerRecoveryPlan(stage, before, expectedId)
+    : await hostedProvisioningPlan(stage, before, mode === "bootstrap");
+  if (!plan.credentials.length) { console.log("Selected hosted accounts exist. Their credentials are unchanged."); return; }
   const staging = await mkdtemp(join(tmpdir(), "cdc-provision-"));
   try {
     const file = join(staging, "seed.sql");
@@ -41,7 +44,10 @@ async function run() {
     await chmod(filename, 0o600);
     try {
       await wrangler("--file", file, "--yes");
-      const after = new Map((await inventory()).map((row: { identifier: string; accountId: string }) => [row.identifier, row.accountId]));
+      const current = await inventory();
+      if ("nextVersion" in plan && !current.some((row: { accountId: string; version: number; rotate: number }) =>
+        row.accountId === expectedId && row.version === plan.nextVersion && row.rotate === 1)) throw new Error();
+      const after = new Map(current.map((row: { identifier: string; accountId: string }) => [row.identifier, row.accountId]));
       if (!plan.credentials.every(({ identifier, accountId }) => after.get(identifier) === accountId)) throw new Error();
     } catch {
       process.exitCode = 1;

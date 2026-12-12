@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { getPlatformProxy } from "wrangler";
-import { datasetFileManifest, datasetManifest, datasetMetadata, datasetObjectKey, type DatasetManifest } from "../backend/dataset-manifest";
+import { checkSchedule, datasetFileManifest, datasetManifest, datasetMetadata, datasetObjectKey, type DatasetManifest } from "../backend/dataset-manifest";
 
 const releaseInsert = `INSERT INTO dataset_release (id, audience, title, description, release_at, expected_files, created_at, updated_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?)`;
@@ -86,6 +86,10 @@ async function writePrivateSql(input: string | undefined, output: string | undef
   const manifestPath = await outside(input, false);
   const outputDirectory = await outside(output, true);
   const manifest = datasetManifest.parse(JSON.parse(await readFile(manifestPath, "utf8")));
+  const [, , , , , option, date, ...extra] = process.argv;
+  if (extra.length || (option && option !== "--staging" && option !== "--authorized-delay")
+    || (option === "--authorized-delay" ? !date : date !== undefined)) throw new Error("Invalid schedule option");
+  if (option !== "--staging") checkSchedule(manifest, date);
   function statement(sql: string, values: (string | number | null)[]) {
     let index = 0;
     return sql.replaceAll("?", () => {
@@ -106,7 +110,7 @@ async function main() {
   else if (command === "sql") await writePrivateSql(args[0], args[1]);
   else {
     console.log("Usage: npm run dataset:stage -- local --title TITLE --audience competition|test --release-at UTC [--description TEXT] [--persist-to LOCAL_STATE] -- SYNTHETIC_FILES...");
-    console.log("       npm run dataset:stage -- sql PRIVATE_MANIFEST PRIVATE_OUTPUT_SQL");
+    console.log("       npm run dataset:stage -- sql PRIVATE_MANIFEST PRIVATE_OUTPUT_SQL [--staging | --authorized-delay ISO_UTC_WITH_MILLISECONDS]");
     process.exitCode = 1;
   }
 }

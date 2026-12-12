@@ -1,3 +1,5 @@
+> Historical reference. The private Phase 3.1 competition operating manual supersedes deployment and release instructions here.
+
 # Phase 2.1 public preview deployment
 
 The public preview is a GitHub Pages project site at `/cdc2026-competition/`. The release workflow is `.github/workflows/pages.yml`. Use the consolidated `main` revision, which includes the Phase 2.1D visual QA and design freeze.

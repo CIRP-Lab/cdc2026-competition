@@ -2,7 +2,7 @@ import type { D1Database, R2Bucket, R2Object } from "@cloudflare/workers-types";
 import type { TeamEligibility } from "../src/services/auth/contracts";
 import type { DatasetFile, DatasetRelease, DatasetState, DatasetVerification } from "../src/services/dataset/contracts";
 import { activeActor, actorBindings, type Principal } from "./authorization";
-import { datasetManifest, datasetMetadata, datasetObjectKey } from "./dataset-manifest";
+import { firstCompetitionRelease, datasetManifest, datasetMetadata, datasetObjectKey } from "./dataset-manifest";
 import { ApiError } from "./http";
 
 type ReleaseRow = Omit<DatasetRelease, "files" | "participantState">;
@@ -10,7 +10,7 @@ type FileRow = DatasetFile & { releaseId: string; etag: string };
 const releaseColumns = "id, title, description, audience, release_at AS releaseAt, state, expected_files AS expectedFiles, revision";
 const fileColumns = "id, release_id AS releaseId, filename, media_type AS mediaType, byte_length AS byteLength, sha256, etag";
 
-export function datasetState(release: ReleaseRow | null, now: number, configured: boolean): DatasetState {
+export function datasetState(release: ReleaseRow | null, now: number, configured: boolean, production = false): DatasetState {
   if (!configured) return "unavailable";
   if (!release) return "pending";
   const metadata = datasetMetadata.safeParse({
@@ -18,6 +18,7 @@ export function datasetState(release: ReleaseRow | null, now: number, configured
     releaseAt: release.releaseAt, expectedFiles: release.expectedFiles,
   });
   if (!metadata.success || !Number.isFinite(now) || release.state === "suspended") return "unavailable";
+  if (production && release.audience === "competition" && metadata.data.releaseAt < firstCompetitionRelease) return "unavailable";
   if (release.state === "draft") return "pending";
   return now >= Date.parse(metadata.data.releaseAt) ? "available" : "scheduled";
 }

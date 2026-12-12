@@ -17,7 +17,7 @@ import type { DatasetStatus, DatasetVerification, OrganizerDatasets } from "../s
 
 const exec = promisify(execFile);
 const config = resolve("backend/wrangler.jsonc");
-const fixture = Buffer.alloc(2 * 1024 * 1024 + 16).map((_, index) => index % 251);
+const fixture = Buffer.alloc(16 * 1024 * 1024 + 16).map((_, index) => index % 251);
 const sha256 = createHash("sha256").update(fixture).digest("hex");
 const newPassword = () => randomBytes(24).toString("base64url");
 
@@ -116,6 +116,11 @@ test("local dataset approval, time gates, private R2 streaming, and four-team re
   await call("/api/dataset", 401, undefined, { error: "AUTHENTICATION_REQUIRED" });
   await call("/api/dataset", 403, organizer, { error: "FORBIDDEN" });
   assert.deepEqual(await status(team), { state: "pending", releaseAt: null });
+  const aged = new Date(Date.now() + 25 * 60_000).toISOString();
+  await withBindings(db => db.prepare('UPDATE "session" SET expiresAt=? WHERE userId=?').bind(aged, team.account!.id).run());
+  await status(team);
+  const renewed = await withBindings(db => db.prepare('SELECT expiresAt FROM "session" WHERE userId=?').bind(team.account!.id).first<string>("expiresAt"));
+  assert.ok(renewed && Date.parse(renewed) > Date.parse(aged));
   const profile = await (await call("/api/team/profile", 200, team)).json() as { profile: { revision: string } };
   await call("/api/team/profile", 200, team, { method: "PUT", data: {
     revision: profile.profile.revision, displayName: "Synthetic Dataset Team", biography: "",
@@ -186,11 +191,17 @@ test("local dataset approval, time gates, private R2 streaming, and four-team re
       await page.context().addCookies([{ name: "cdc_auth.session_token", value, url: origin }]);
     };
     await setBrowserCookie(incomplete);
-    await page.addInitScript(() => { Date.now = () => Date.UTC(2099, 1, 1); });
+    await page.clock.install({ time: new Date("2099-01-01T00:00:00Z") });
+    let reads = 0;
+    page.on("request", request => { if (request.url().endsWith("/api/dataset")) reads++; });
     await page.goto(origin + "/dashboard");
     await expect(page.getByRole("heading", { name: "Competition data" })).toBeVisible();
     await expect(page.getByText("Release scheduled")).toBeVisible();
     await expect(page.getByRole("list", { name: "Dataset files" })).toHaveCount(0);
+
+    const initialReads = reads;
+    await page.clock.fastForward(31 * 60 * 1000);
+    assert.equal(reads, initialReads);
 
     const ready = await stage("competition", Date.now() - 60_000);
     await revise(ready, "ready", 409, "DATASET_CONFLICT");
@@ -206,6 +217,9 @@ test("local dataset approval, time gates, private R2 streaming, and four-team re
     await adminPage.getByRole("button", { name: "Review release approval" }).click();
     const confirm = adminPage.getByRole("dialog");
     await expect(confirm.getByRole("heading", { name: "Approve the dataset release?" })).toBeVisible();
+    for (const text of ["Synthetic dataset fixture", "Competition teams", "1 of 1 files", "HST", ready.timestamp, "Inventory verified"]) {
+      await expect(confirm).toContainText(text);
+    }
     await confirm.getByRole("button", { name: "Approve release" }).click();
     await expect(confirm).toHaveCount(0);
     await page.getByRole("button", { name: "Refresh dataset status" }).click();
@@ -271,6 +285,11 @@ test("local dataset approval, time gates, private R2 streaming, and four-team re
     await withBindings(async (_db, bucket) => { await bucket.put(key, new Uint8Array(fixture), { sha256, customMetadata: { sha256 } }); });
     await call(paths(ready).file, 200, team, { method: "HEAD" });
 
+    await withBindings(async db => {
+      await db.prepare('UPDATE "session" SET expiresAt = ? WHERE userId = ?').bind(new Date(0).toISOString(), incomplete.account!.id).run();
+    });
+    await page.getByRole("button", { name: "Refresh dataset status" }).click();
+    await expect(page.getByText(/session expired or was revoked/i)).toBeVisible();
     const accountPath = `/api/admin/accounts/${incomplete.account!.id}`;
     await call(accountPath + "/status", 200, organizer, { method: "PATCH", data: { active: false } });
     await call(paths(ready).file, 401, incomplete, { error: "SESSION_EXPIRED" });

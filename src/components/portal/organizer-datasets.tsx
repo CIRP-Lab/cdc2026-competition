@@ -77,6 +77,12 @@ function ReleaseDetails({ release, storageConfigured, onChanged, onSessionError 
         className="tone-navy m-auto w-[min(36rem,calc(100%-2rem))] space-y-4 rounded-card border border-(--line) p-6 backdrop:bg-(--overlay)"
         onCancel={(event) => { if (busy) event.preventDefault(); }}>
         <h3 id="dataset-confirmation-heading" className="text-xl font-semibold">{nextState === "ready" ? "Approve the dataset release?" : "Suspend dataset downloads?"}</h3>
+        <div className="space-y-1 text-sm wrap-anywhere">
+          <p className="font-semibold">{release.title}</p>
+          <p>{release.audience === "competition" ? "Competition teams" : "Test identity"} · {release.files.length} of {release.expectedFiles} files · {formatBytes(release.files.reduce((total, file) => total + file.byteLength, 0))}</p>
+          <p>{Number.isFinite(Date.parse(release.releaseAt)) ? formatHst(release.releaseAt) : "Invalid timestamp"} · UTC {release.releaseAt}</p>
+          <p>Inventory {verification?.complete ? "verified" : verification ? "incomplete" : "not checked"}</p>
+        </div>
         <p>{nextState === "ready"
           ? "Approval enables downloads for the selected audience when the scheduled time arrives. If that time has passed, access can begin immediately."
           : "Suspension blocks new participant downloads. Existing transfers and files already saved may remain available to their recipients."}</p>

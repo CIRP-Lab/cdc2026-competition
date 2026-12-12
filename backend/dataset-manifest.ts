@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+export const firstCompetitionRelease = "2026-12-15T20:00:00.000Z";
+
+// Input timestamps have already passed the canonical UTC manifest parser.
+export function checkSchedule(release: Pick<DatasetManifest, "audience" | "releaseAt">, authorizedDelay?: string) {
+  if (release.audience === "test") return;
+  if (release.releaseAt < firstCompetitionRelease || release.releaseAt !== (authorizedDelay ?? firstCompetitionRelease)) {
+    throw new Error("Check the approved competition schedule.");
+  }
+}
+
 export const datasetIdSource = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 export const datasetId = new RegExp(`^${datasetIdSource}$`);
 const id = z.string().regex(datasetId);
