@@ -1,6 +1,6 @@
 "use client";
 
-import { FileJson, Trash2, Upload } from "lucide-react";
+import { FileArchive, FileJson, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/ui/notice";
 import { StatusChip } from "@/components/ui/status-chip";
@@ -12,7 +12,7 @@ import type {
   ReceivedSubmission, SubmissionBatch, SubmissionFile, SubmissionFileInput, SubmissionPolicy,
 } from "@/services/submissions/contracts";
 import type { CompetitionTask } from "@/types/portal";
-import { formatHst } from "./submission-receipts";
+import { formatHst, transportLabel } from "./submission-receipts";
 
 const api = "/api/submissions";
 function withoutFile<T>(current: Record<string, T>, id: string) {
@@ -23,6 +23,22 @@ function withoutFile<T>(current: Record<string, T>, id: string) {
 type BatchResponse = { batch: SubmissionBatch };
 type Selected = SubmissionFileInput & { file: File };
 type TransferState = { loaded: number; error?: string };
+
+function packagingHint(task: CompetitionTask, limits: SubmissionPolicy["tasks"][CompetitionTask]) {
+  const extensions = limits.formats.map(({ extension }) => extension);
+  if (!extensions.length) return "No upload format is enabled for this task.";
+  if (limits.maxFiles === 1 && extensions.length === 1) {
+    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing one JSON file per image.";
+    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing one JSON file per chunk.";
+    if (extensions[0] === ".json" && task === "prediction") return "Upload one JSON file containing your predictions.";
+  }
+  return `Choose ${limits.minFiles}–${limits.maxFiles} files per batch (${extensions.join(", ")}).`;
+}
+
+function FileIcon({ mediaType }: { mediaType: string }) {
+  const Icon = mediaType === "application/zip" ? FileArchive : FileJson;
+  return <Icon size={16} className="shrink-0 text-(--accent)" aria-hidden="true" />;
+}
 
 export function SubmissionTask({ task, number, policy, draft, acknowledged, onBatch, onFinalize, onSessionError, onRefresh }: {
   task: CompetitionTask;
@@ -52,8 +68,10 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
   const title = taskLabels[task];
   const limits = policy.tasks[task];
   const available = limits.available && acknowledged;
-  const accepts = policy.formats.map(({ extension }) => extension).join(",");
+  const accepts = limits.formats.map(({ extension }) => extension).join(",");
   const files = draft?.files ?? [];
+  const incompatible = [...files, ...selected].some((file) => file.byteLength > policy.maxFileBytes
+    || !limits.formats.some((format) => file.mediaType === format.mediaType && file.filename.toLowerCase().endsWith(format.extension)));
   const selectedCount = files.length + selected.length;
   const totalSize = [...files, ...selected].reduce((sum, file) => sum + file.byteLength, 0);
   const uploaded = files.filter((file) => file.status === "uploaded").length;
@@ -66,7 +84,7 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
     const next = limits.maxFiles === 1 ? [] : [...selected];
     for (const file of incoming) {
       const filename = file.name;
-      const format = policy.formats.find(({ extension }) => filename.toLowerCase().endsWith(extension));
+      const format = limits.formats.find(({ extension }) => filename.toLowerCase().endsWith(extension));
       if (!format || !file.size || file.size > policy.maxFileBytes) {
         setMessage(`Choose a nonempty ${accepts} file up to ${formatBytes(policy.maxFileBytes)}.`);
         return;
@@ -156,6 +174,8 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
     void run(async (signal) => {
       const { submission } = await authRequest<{ submission: ReceivedSubmission }>(`${api}/${draft.id}/finalize`, { method: "POST", signal });
       onBatch(undefined, task);
+      setPrepared({});
+      setTransfers({});
       onFinalize(submission);
     });
   }
@@ -179,6 +199,8 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
         </div>
         <StatusChip>{limits.maxFiles === 1 ? "One file per batch" : `Up to ${limits.maxFiles} files per batch`}</StatusChip>
       </div>
+      <p className="mt-3 text-sm text-(--body)">{packagingHint(task, limits)}</p>
+      {incompatible && <Notice tone="warning">The upload requirements changed. Remove incompatible files and choose replacements.</Notice>}
       <div className="mt-6 grid gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="space-y-3 lg:col-span-5">
           <label className={`flex min-h-32 flex-col items-center justify-center gap-1.5 rounded-card border border-dashed px-4 py-6 text-center text-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-(--focus) ${canSelect ? "cursor-pointer border-(--accent)" : "cursor-not-allowed opacity-70"} ${dragging ? "bg-(--surface-strong)" : ""}`}
@@ -191,7 +213,7 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
             <input type="file" className="sr-only" accept={accepts} multiple={limits.maxFiles > 1} disabled={!canSelect}
               onChange={(event) => { select(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} />
           </label>
-          <button type="button" className="btn btn-quiet w-full" disabled={!available || busy || !selected.length}
+          <button type="button" className="btn btn-quiet w-full" disabled={!available || busy || incompatible || !selected.length}
             onClick={uploadSelected}>Upload selected files</button>
           {!limits.available && <p className="hint">Submissions for this task are unavailable.</p>}
         </div>
@@ -203,7 +225,7 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
             <ul className="divide-y divide-(--line) rounded-card border border-(--line) text-sm">
               {selected.map((file) => (
                 <li key={file.filename} className="flex items-center gap-3 p-3">
-                  <FileJson size={16} className="shrink-0 text-(--accent)" aria-hidden="true" />
+                  <FileIcon mediaType={file.mediaType} />
                   <div className="min-w-0 flex-1 wrap-anywhere">{file.filename}<p className="hint">{formatBytes(file.byteLength)} · Selected</p></div>
                   <button type="button" className="btn btn-quiet" disabled={busy} aria-label={`Remove ${file.filename}`}
                     onClick={() => setSelected((items) => items.filter((item) => item !== file))}><Trash2 size={16} aria-hidden="true" /></button>
@@ -215,11 +237,11 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
                 return (
                   <li key={file.id} className="space-y-2 p-3">
                     <div className="flex items-center gap-3">
-                      <FileJson size={16} className="shrink-0 text-(--accent)" aria-hidden="true" />
+                      <FileIcon mediaType={file.mediaType} />
                       <div className="min-w-0 flex-1 wrap-anywhere">{file.filename}
                         <p className="hint">{formatBytes(file.byteLength)} · {pending
                           ? transfer?.error ? "Transfer failed" : file.status === "uploading" || busy && transfer ? "Uploading" : "Awaiting transfer"
-                          : file.transportStatus === "json_syntax_checked" ? "Uploaded · JSON syntax checked" : "Uploaded · JSON syntax pending"}</p>
+                          : `Uploaded · ${transportLabel(file.transportStatus)}`}</p>
                       </div>
                       <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => remove(file)}
                         aria-label={`Remove ${file.filename}`}><Trash2 size={16} aria-hidden="true" /></button>
@@ -254,7 +276,7 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
               <p className="hint">Draft expires <time dateTime={draft.expiresAt}>{formatHst(draft.expiresAt)}</time>.</p>
               <div className="flex flex-wrap gap-2">
                 <button className="btn btn-primary" type="button" onClick={finalize}
-                  disabled={busy || !available || selected.length > 0 || files.length < limits.minFiles || uploaded !== files.length}>
+                  disabled={busy || !available || incompatible || selected.length > 0 || files.length < limits.minFiles || files.length > limits.maxFiles || uploaded !== files.length}>
                   Finalize batch
                 </button>
                 <button className="btn btn-quiet" type="button" disabled={busy} onClick={abandon}>Discard draft</button>

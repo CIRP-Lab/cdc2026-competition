@@ -6,7 +6,7 @@ import type {
 import type { CompetitionTask } from "../src/types/portal";
 import { activeActor, actorBindings, type Principal } from "./authorization";
 import { ApiError } from "./http";
-import { checkedManifest, clock, readSubmissionPolicy, windowOpen } from "./submission-policy";
+import { acceptsFile, checkedManifest, clock, compatibleDraft, readSubmissionPolicy, windowOpen } from "./submission-policy";
 
 export interface BatchRow {
   id: string;
@@ -54,7 +54,9 @@ export async function readBatch(db: D1Database, id: string, teamId: string | nul
 }
 
 export const fileSelection = `SELECT f.batch_id, f.id, f.filename, f.byte_length, f.media_type,
-      a.object_key, a.etag, a.uploaded_at, a.sha256, a.transport_status,
+      a.object_key, a.etag, a.uploaded_at, a.sha256,
+      CASE WHEN f.media_type = 'application/zip' AND a.status = 'stored' THEN 'zip_signature_checked'
+        ELSE a.transport_status END AS transport_status,
       EXISTS (SELECT 1 FROM submission_attempt w
         WHERE w.file_id = f.id AND w.status = 'writing' AND w.lease_until > ${clock}) AS uploading
     FROM submission_file f LEFT JOIN submission_attempt a ON a.id = f.attempt_id`;
@@ -89,8 +91,9 @@ export async function batchView(db: D1Database, row: BatchRow): Promise<Submissi
     status = "draft";
     if (files.some((file) => file.status === "uploading")) status = "uploading";
     else if (files.length && files.every((file) => file.status === "uploaded")) {
-      const limits = await db.prepare("SELECT min_files, max_files FROM submission_task_policy WHERE task = ?")
-        .bind(row.task).first<{ min_files: number; max_files: number }>();
+      const limits = await db.prepare(`SELECT p.min_files, p.max_files FROM submission_task_policy p
+        JOIN submission_batch b ON p.task = b.task WHERE b.id = ? AND ${compatibleDraft}`)
+        .bind(row.id).first<{ min_files: number; max_files: number }>();
       if (limits && files.length >= limits.min_files && files.length <= limits.max_files) status = "ready";
     }
   }
@@ -139,10 +142,18 @@ export async function saveManifest(
 ) {
   const policy = await readSubmissionPolicy(db);
   if (!policy.tasks[task].available) throw new ApiError("SUBMISSIONS_CLOSED");
-  const manifest = checkedManifest(files, policy);
+  const manifest = checkedManifest(files, policy, task);
   const total = manifest.reduce((sum, file) => sum + file.byteLength, 0);
   const id = existing ?? crypto.randomUUID();
   const payload = JSON.stringify(manifest);
+  const allowedManifest = `NOT EXISTS (
+    SELECT 1 FROM json_each(?) item WHERE NOT EXISTS (
+      SELECT 1 FROM submission_allowed_format fmt
+      WHERE fmt.task = p.task AND fmt.media_type = item.value ->> '$.mediaType'
+        AND substr(item.value ->> '$.filenameKey', -length(fmt.extension)) = fmt.extension
+        AND (item.value ->> '$.byteLength') <= s.max_file_bytes
+    )
+  )`;
   const change = existing
     ? db.prepare(`UPDATE submission_batch AS b SET revision = revision + 1
         WHERE b.id = ? AND b.team_id = ? AND ${editDraft} AND ${validWindow} AND ${activeActor}
@@ -150,21 +161,21 @@ export async function saveManifest(
             WHERE f.batch_id = b.id AND f.removed_at IS NULL)
           AND EXISTS (
             SELECT 1 FROM submission_settings s JOIN submission_task_policy p ON p.task = b.task
-            WHERE ? + (SELECT COUNT(*) FROM submission_file WHERE batch_id = b.id AND removed_at IS NULL) <= p.max_files
+            WHERE ${allowedManifest} AND ? + (SELECT COUNT(*) FROM submission_file WHERE batch_id = b.id AND removed_at IS NULL) <= p.max_files
               AND ? + (SELECT COALESCE(SUM(byte_length), 0) FROM submission_file WHERE batch_id = b.id AND removed_at IS NULL) <= s.max_batch_bytes
               AND ? + ${teamBytes} <= s.max_team_bytes
           ) RETURNING id`)
-        .bind(id, teamId, ...actorBindings(actor), payload, manifest.length, total, total, teamId, teamId)
+        .bind(id, teamId, ...actorBindings(actor), payload, payload, manifest.length, total, total, teamId, teamId)
     : db.prepare(`INSERT INTO submission_batch (id, team_id, task, eligibility, created_at, expires_at)
         SELECT ?, t.id, p.task, t.eligibility, ${clock}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || s.draft_ttl_seconds || ' seconds')
         FROM team t JOIN submission_task_policy p ON p.task = ? CROSS JOIN submission_settings s
-        WHERE t.id = ? AND ${windowOpen} AND ${activeActor} AND ? <= p.max_files
+        WHERE t.id = ? AND ${windowOpen} AND ${activeActor} AND ${allowedManifest} AND ? <= p.max_files
           AND ? <= s.max_batch_bytes AND ? + ${teamBytes} <= s.max_team_bytes
           AND (s.allow_resubmissions = 1 OR NOT EXISTS (
             SELECT 1 FROM submission_batch WHERE team_id = t.id AND task = p.task AND status = 'received'
           ))
         ON CONFLICT DO NOTHING RETURNING id`)
-        .bind(id, task, teamId, ...actorBindings(actor), manifest.length, total, total, teamId, teamId);
+        .bind(id, task, teamId, ...actorBindings(actor), payload, manifest.length, total, total, teamId, teamId);
 
   const [result] = await db.batch([change, db.prepare(insertManifest).bind(id, payload)]);
   if (result.results.length !== 1) {
@@ -220,6 +231,9 @@ export async function finalizeBatch(db: D1Database, bucket: R2Bucket, actor: Pri
   if (files.length < policy.tasks[batch.task].minFiles || files.some((file) => !file.object_key)) {
     throw new ApiError("SUBMISSION_INCOMPLETE");
   }
+  if (files.some((file) => !acceptsFile(policy.tasks[batch.task].formats, file.filename, file.media_type))) {
+    throw new ApiError("UNSUPPORTED_SUBMISSION_FILE");
+  }
   const total = files.reduce((sum, file) => sum + file.byte_length, 0);
   if (files.length > policy.tasks[batch.task].maxFiles || total > policy.maxBatchBytes
     || files.some((file) => file.byte_length > policy.maxFileBytes)) throw new ApiError("SUBMISSION_LIMIT");
@@ -234,7 +248,7 @@ export async function finalizeBatch(db: D1Database, bucket: R2Bucket, actor: Pri
   const updated = await db.prepare(`UPDATE submission_batch AS b SET status = 'received',
       finalized_at = ${clock}, receipt_id = ?, receipt_team_name = (SELECT display_name FROM team WHERE id = b.team_id),
       file_count = ?, total_bytes = ?, validation_status = 'pending'
-    WHERE b.id = ? AND b.team_id = ? AND b.revision = ? AND ${editDraft} AND ${validWindow} AND ${activeActor}
+    WHERE b.id = ? AND b.team_id = ? AND b.revision = ? AND ${compatibleDraft} AND ${editDraft} AND ${validWindow} AND ${activeActor}
       AND EXISTS (SELECT 1 FROM submission_settings s JOIN submission_task_policy p ON p.task = b.task
         WHERE ? BETWEEN p.min_files AND p.max_files AND ? <= s.max_batch_bytes AND ? <= s.max_file_bytes)
     RETURNING *`)

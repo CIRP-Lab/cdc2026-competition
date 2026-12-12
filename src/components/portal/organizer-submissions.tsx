@@ -11,7 +11,7 @@ import {
   competitionTasks, maxExportBatches, organizerPreviewMaxBytes, organizerSubmissionApi as api, transferStates, validationStates,
   type ExportManifest, type ManifestBatch, type OrganizerSubmission, type OrganizerSubmissionList, type PreparedExport,
 } from "@/services/submissions/organizer-contracts";
-import { formatHst } from "./submission-receipts";
+import { formatHst, transportLabel } from "./submission-receipts";
 
 type SessionError = (error: unknown) => boolean;
 const displayState = (value: string) => value.replaceAll("_", " ");
@@ -62,7 +62,7 @@ function BatchInspection({ row, onClose, onSessionError }: {
         <p className="wrap-anywhere">{batch.teamName} · {taskLabels[batch.task]} · {formatHst(batch.finalizedAt)}</p>
         <p className="hint wrap-anywhere">Team ID {batch.teamId} · Batch ID {batch.batchId}</p>
         <p className="wrap-anywhere">Receipt <code>{batch.receiptId}</code></p>
-        <p className="hint">{batch.fileCount} files · {formatBytes(batch.totalBytes)} · Validation {displayState(batch.validationStatus)} · Evaluation {displayState(batch.evaluationStatus)}</p>
+        <p className="hint">{batch.fileCount} {batch.fileCount === 1 ? "file" : "files"} · {formatBytes(batch.totalBytes)} · Validation {displayState(batch.validationStatus)} · Evaluation {displayState(batch.evaluationStatus)}</p>
         <button type="button" className="btn btn-quiet" onClick={() => {
           navigator.clipboard.writeText(batch.receiptId).then(() => setCopy("Receipt ID copied."), () => setCopy("Select the receipt ID to copy it."));
         }}>Copy receipt ID</button>{" "}<span role="status" className="hint">{copy}</span>
@@ -70,7 +70,7 @@ function BatchInspection({ row, onClose, onSessionError }: {
           {batch.files.map((file) => <li className="space-y-2 p-3 text-sm" key={file.fileId}>
             <div className="flex flex-wrap items-center gap-3">
               <a className="link wrap-anywhere" href={`${path}/files/${file.fileId}`} target="_blank" rel="noreferrer">{file.originalFilename}</a>
-              <span className="hint">{formatBytes(file.byteLength)} · {displayState(file.transportStatus)}</span>
+              <span className="hint">{formatBytes(file.byteLength)} · {transportLabel(file.transportStatus)}</span>
               {file.byteLength <= organizerPreviewMaxBytes && file.mediaType === "application/json" && (
                 <button type="button" className="btn btn-quiet" aria-expanded={preview?.fileId === file.fileId}
                   onClick={() => void showPreview(file.fileId)}>{preview?.fileId === file.fileId ? "Hide preview" : "Preview JSON"}</button>

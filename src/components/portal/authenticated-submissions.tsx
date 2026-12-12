@@ -109,14 +109,14 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
               </StatusChip>
               {state.policy.opensAt && <p>Opens <time dateTime={state.policy.opensAt}>{formatHst(state.policy.opensAt)}</time></p>}
               {state.policy.closesAt && <p>Finalize before <time dateTime={state.policy.closesAt}>{formatHst(state.policy.closesAt)}</time></p>}
-              <p className="hint">Local limits · {formatBytes(state.policy.maxFileBytes)} per file · {formatBytes(state.policy.maxBatchBytes)} per batch</p>
+              <p className="hint">Provisional upload limits · {formatBytes(state.policy.maxFileBytes)} per file · {formatBytes(state.policy.maxBatchBytes)} per batch</p>
               <button className="btn btn-quiet" type="button" onClick={() => void load()}>Refresh availability</button>
             </div>
           </div>
           {confirmation && <Notice tone="success" role="status">
             Batch received. Receipt <span className="font-mono wrap-anywhere">{confirmation.receipt.id}</span> is in your submission history.
           </Notice>}
-          <Notice tone="info">Upload files first, then finalize to get a receipt. Receipts confirm collection only. Official validation and evaluation are separate.</Notice>
+          <Notice tone="info">Upload files first, then finalize to get a receipt. Receipts confirm collection only. Organizers check the format and evaluate submissions offline.</Notice>
           <div className="space-y-6">
             {portalTasks.map(({ id }, index) => <SubmissionTask key={id} task={id} number={index + 1}
               acknowledged={acknowledged && !error} policy={state.policy} draft={state.drafts.find((draft) => draft.task === id)}

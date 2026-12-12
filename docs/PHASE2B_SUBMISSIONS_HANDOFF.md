@@ -28,8 +28,8 @@ Migration `backend/migrations/0003_submissions.sql` adds a singleton `submission
 | `submission_settings.enabled`, `submission_task_policy.enabled` | All three tasks enabled |
 | `opens_at`, `closes_at` | Unset. When configured, use UTC ISO timestamps with milliseconds and `Z`. The opening is inclusive and the closing is exclusive. The frontend displays HST. |
 | `allow_resubmissions` | Multiple immutable received attempts per team and task. Keep one open draft per task. Turning this off prevents creation of new drafts for a task with a received attempt. |
-| `submission_task_policy.min_files`, `max_files` | Detection and Tracking accept 1–20 files. Prediction accepts exactly one. |
-| `submission_format` | `.json` with `application/json`. The Worker supports JSON transport in this phase. Supporting a new format also requires a transport validator. |
+| `submission_task_policy.min_files`, `max_files` | One file per task after migration 0007. Configurable from 1 to 20. |
+| `submission_task_format` | Detection and Tracking use ZIP. Prediction uses JSON. See the [current upload contract](PHASE2B_SUBMISSION_CONTRACT_HANDOFF.md). |
 | `max_file_bytes`, `max_batch_bytes`, `max_team_bytes` | 4 MiB per file, 16 MiB per batch, and 64 MiB per team. File size can be configured up to 8 MiB in this implementation. |
 | `parallel_uploads` | Two active transfers per team, configurable from one to four. Four active transfers across the local Worker database. |
 | `draft_ttl_seconds` | 86,400 seconds from creation. |
@@ -57,13 +57,13 @@ Team APIs derive ownership from the authenticated session. Both roles must compl
 | `GET /api/admin/submissions` | Organizer-only received history. Supports `before` and `eligibility=competition\|test`. Defaults to competition. |
 | `GET /api/admin/submissions/:id`, `/:id/receipt`, `/:id/files/:fileId` | Organizer-only received batch, receipt, and private attachment retrieval. |
 
-The receipt snapshots the team's display name and eligibility. It includes the task, UTC finalization time, file count, byte total, unique receipt ID, and received status. A completed transfer reports either **JSON syntax checked** or **JSON syntax pending**. The receipt reports official validation as **pending** and evaluation as **not started**. Those states remain separate.
+The receipt snapshots the team's display name and eligibility. It includes the task, UTC finalization time, file count, byte total, unique receipt ID, and received status. A completed transfer reports **ZIP headers checked**, **JSON syntax checked** or **JSON syntax pending**. The receipt reports official validation as **pending** and evaluation as **not started**. Those states remain separate.
 
 ## Storage and recovery
 
 The `SUBMISSIONS` binding points to a separate simulated private bucket named `cdc2026-submissions-local`. D1 and both R2 buckets persist under ignored `.wrangler/state/`. Each transfer reserves a short D1 lease before reading the request body. Its key contains the stable team, task, batch, and file IDs followed by a unique attempt ID. The original filename is stored in D1 and preserved in R2 metadata. The Worker keeps R2 keys and credentials on the server.
 
-The Worker reads individual bodies and buffers files up to 256 KiB for strict UTF-8 JSON syntax checks. Larger files stream through a Workers fixed-length stream into R2 and defer syntax checking. Both paths compute SHA-256. Small uploads supply the checksum to R2 for verification. Streamed uploads record the Worker-computed hash and R2's returned ETag and length. The Worker verifies each retained object by ETag and size before finalization. The receipt commit compares the current D1 batch revision so concurrent changes cannot silently change the file set. Concurrent finalize requests converge on one receipt.
+The Worker reads individual bodies and buffers JSON files up to 256 KiB for strict UTF-8 JSON syntax checks. ZIP archives and larger JSON files stream through a Workers fixed-length stream into R2 and defer syntax checking. Both paths compute SHA-256. Small JSON uploads supply the checksum to R2 for verification. Streamed uploads record the Worker-computed hash and R2's returned ETag and length. The Worker verifies each retained object by ETag and size before finalization. The receipt commit compares the current D1 batch revision so concurrent changes cannot silently change the file set. Concurrent finalize requests converge on one receipt.
 
 If a transfer fails before D1 links it, the draft file remains pending and can be retried under a new key. The Worker checks for an existing reference before retiring an attempt after a D1 error. A known unreferenced write is eligible for immediate cleanup. An uncertain write stays in the cleanup records until ten minutes after its two-minute lease expires. Upload body reads have a 60-second timeout. A transfer interrupted by a Worker restart can require waiting for its lease before retrying the same file. The existing received file remains unchanged if a retry comes after a successful commit.
 

@@ -15,6 +15,7 @@ import type { AccountListResponse, AccountResponse, AuthErrorCode, AuthErrorResp
 import { credentialCodec } from "../backend/credentials";
 import { provisionLocalAccounts } from "../backend/provision";
 import type { TeamListResponse, TeamProfileInput, TeamProfileResponse, TestAccountResetResponse } from "../src/services/profile/contracts";
+import { syntheticArchive } from "./submission-fixtures";
 import { syntheticPhotos } from "./profile-fixtures";
 import type { ReceivedSubmission, SubmissionBatch, SubmissionReceipt, TeamSubmissions } from "../src/services/submissions/contracts";
 import type { CompetitionSettings, ExportManifest, OrganizerOverview, OrganizerSubmissionList, PreparedExport } from "../src/services/submissions/organizer-contracts";
@@ -370,6 +371,18 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     await login("demo-team-01", reset.result.temporaryPassword, team);
     const competitionPassword = newPassword();
     await change(team, reset.result.temporaryPassword, competitionPassword);
+    const defaults = (await list(team)).policy.tasks;
+    for (const task of ["detection", "tracking", "prediction"] as const) {
+      assert.equal(defaults[task].maxFiles, 1);
+      assert.deepEqual(defaults[task].formats.map(({ extension }) => extension), [task === "prediction" ? ".json" : ".zip"]);
+    }
+    // Exercise the configurable multi-JSON policy and preserve legacy receipts across the switch back.
+    await dbAction(async (db) => {
+      await db.batch([
+        db.prepare("UPDATE submission_task_format SET extension = '.json' WHERE task IN ('detection','tracking')"),
+        db.prepare("UPDATE submission_task_policy SET max_files = 20 WHERE task IN ('detection','tracking')"),
+      ]);
+    });
     await denied(api, "AUTHENTICATION_REQUIRED", 401);
     await denied(api, "FORBIDDEN", 403, { client: organizer });
     await denied(adminSubmissions, "FORBIDDEN", 403, { client: team });
@@ -486,6 +499,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
         assert.fail("Upload did not reserve its transfer slot");
       });
     }
+    await denied(filePath(tracking, 0), "INVALID_SUBMISSION_JSON", 422, uploadOptions(team, Buffer.alloc(large.length, 0x2a)));
     const paused = pausedUpload(large);
     const trackingUpload = call<{ batch: SubmissionBatch }>(filePath(tracking, 0), uploadOptions(team, paused.body));
     void trackingUpload.catch(() => {});
@@ -748,6 +762,87 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   assert.deepEqual((await list(testTeam)).submissions, []);
   assert.deepEqual(await objects(), competitionObjects);
 
+  await t.test("ZIP transport, policy transitions, persistent receipts and original offline files", async () => {
+    const old = (await list(team)).submissions.find(({ receipt }) => receipt.task === "detection")!;
+    const stale = await draftFor(team, "tracking", [describeFile("legacy.json", sample)]);
+    await transfer(team, stale, 0);
+    await dbAction(async (db) => {
+      await db.batch([
+        db.prepare("UPDATE submission_task_format SET extension = '.zip' WHERE task IN ('detection','tracking')"),
+        db.prepare("UPDATE submission_task_policy SET max_files = 1"),
+      ]);
+    });
+    await denied(`${pathTo(stale)}/finalize`, "UNSUPPORTED_SUBMISSION_FILE", 415, { client: team, method: "POST" });
+    await call(pathTo(stale), { client: team, method: "DELETE" });
+    const legacy = (await call<{ batch: SubmissionBatch }>(`${api}/${old.id}`, { client: team })).result.batch;
+    assert.deepEqual(legacy.received, old);
+    assert.ok((await call<Buffer>(filePath(legacy, 0), { client: team })).result.equals(sample));
+
+    const zip = "application/zip";
+    const detection = { filename: "Images.ZIP", mediaType: zip, byteLength: 4_194_304 };
+    const prediction = describeFile("prediction.json", sample);
+    const post = (task: CompetitionTask, ...files: typeof detection[]) => ({ client: team, method: "POST" as const, data: { task, files } });
+    await denied(api, "UNSUPPORTED_SUBMISSION_FILE", 415, post("detection", prediction));
+    await denied(api, "UNSUPPORTED_SUBMISSION_FILE", 415, post("prediction", detection));
+    await denied(api, "UNSUPPORTED_SUBMISSION_FILE", 415, post("tracking", { ...detection, mediaType: prediction.mediaType }));
+    await denied(api, "SUBMISSION_TOO_LARGE", 413, post("tracking", { ...detection, byteLength: detection.byteLength + 1 }));
+    await denied(api, "SUBMISSION_LIMIT", 409, post("detection", detection, { ...detection, filename: "extra.zip" }));
+    const invalid = await draftFor(team, "tracking", [{ ...detection, byteLength: 128 }]);
+    const corrupt = syntheticArchive("a.json", 128);
+    corrupt[corrupt.length - 22] = 0;
+    const badDirectory = syntheticArchive("a.json", 128);
+    badDirectory[badDirectory.readUInt32LE(badDirectory.length - 6)] = 0;
+    await denied(filePath(invalid, 0), "SUBMISSION_TOO_LARGE", 413, uploadOptions(team, Buffer.alloc(129), zip));
+    for (const bytes of [Buffer.alloc(128), corrupt, badDirectory]) {
+      await denied(filePath(invalid, 0), "INVALID_SUBMISSION_ZIP", 422, uploadOptions(team, bytes, zip));
+    }
+    await denied(`${pathTo(invalid)}/finalize`, "SUBMISSION_INCOMPLETE", 409, { client: team, method: "POST" });
+    await call(pathTo(invalid), { client: team, method: "DELETE" });
+
+    const receipts = new Map<string, { submission: ReceivedSubmission; filename: string; bytes: Buffer }>();
+    for (const [task, filename, bytes] of [
+      ["detection", detection.filename, syntheticArchive("images/frame.json", detection.byteLength)],
+      ["tracking", "chunks.zip", syntheticArchive("chunks/001.json", 8_388_608)],
+      ["prediction", prediction.filename, sample],
+    ] as const) {
+      if (task === "tracking") await dbAction(async (db) => {
+        await db.prepare("UPDATE submission_settings SET max_file_bytes = 8388608").run();
+      });
+      const mediaType = task === "prediction" ? prediction.mediaType : zip;
+      const draft = await draftFor(team, task, [{ filename, byteLength: bytes.length, mediaType }]);
+      const uploaded = (await call<{ batch: SubmissionBatch }>(filePath(draft, 0), uploadOptions(team, bytes, mediaType))).result.batch;
+      assert.equal(uploaded.status, "ready");
+      assert.equal(uploaded.files[0].transportStatus, task === "prediction" ? "json_syntax_checked" : "zip_signature_checked");
+      const submission = await finalize(team, draft);
+      assert.deepEqual(await finalize(team, draft), submission);
+      assert.equal(submission.validationStatus, "pending");
+      assert.equal(submission.evaluationStatus, "not_evaluated");
+      assert.equal(submission.receipt.status, "received");
+      assert.equal(submission.receipt.task, task);
+      await denied(filePath(draft, 0), "NOT_FOUND", 404, { client: testTeam });
+      receipts.set(draft.id, { submission, filename, bytes });
+    }
+    await dbAction(async (db) => { await db.prepare("UPDATE submission_settings SET max_file_bytes = 4194304").run(); });
+    await restart();
+    const history = await list(team);
+    const job = (await call<PreparedExport>(`${adminSubmissions}/export`, { client: organizer, method: "POST",
+      data: { exportId: randomUUID(), batchIds: [...receipts.keys()] } })).result;
+    assert.equal(job.manifest.batches.length, 3);
+    const bundle = await exportToDirectory(job, state, (path) =>
+      fetch(`http://127.0.0.1:${worker!.port}${path}`, { headers: { Cookie: organizer.cookie! } }));
+    for (const batch of job.manifest.batches) {
+      const { submission, filename, bytes } = receipts.get(batch.batchId)!;
+      assert.deepEqual(history.submissions.find(({ id }) => id === batch.batchId), submission);
+      assert.equal(batch.teamId, edited.id);
+      assert.equal(batch.receiptId, submission.receipt.id);
+      const [file] = batch.files;
+      assert.equal(file.originalFilename, filename);
+      assert.equal(file.byteLength, bytes.length);
+      assert.equal(file.sha256, createHash("sha256").update(bytes).digest("hex"));
+      assert.ok((await readFile(join(bundle, file.relativePath))).equals(bytes));
+    }
+  });
+
   const idle: Client = {};
   const absolute: Client = {};
   const idleId = (await login("demo-team-02", credential("demo-team-02"), idle)).result.account.id;
@@ -826,35 +921,45 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       const detectionSection = page.getByRole("region", { name: "Fish detection" });
       let attempts = 0;
       await page.route("**/api/submissions/*/files/*", async (route) => {
-        if (route.request().method() === "PUT" && ++attempts === 2) {
+        if (route.request().method() === "PUT" && ++attempts === 1) {
           await route.fulfill({ status: 503, json: { error: { code: "SUBMISSION_UNAVAILABLE", message: "Synthetic interrupted transfer." } } });
         } else await route.continue();
       });
       const previewSample = Buffer.from(JSON.stringify({ synthetic: "<b>escaped text</b>" }));
-      await detectionSection.getByLabel(/Choose files for Fish detection/i).setInputFiles([
-        { name: "browser-a.json", mimeType: "application/json", buffer: previewSample },
-        { name: "browser-b.json", mimeType: "application/json", buffer: nextSample },
-      ]);
-      await expect(detectionSection.getByText(/2 selected/)).toBeVisible();
+      const chooseArchive = detectionSection.getByLabel(/Choose a file for Fish detection/i);
+      await expect(chooseArchive).toHaveAttribute("accept", ".zip");
+      await expect(page.getByLabel(/Choose a file for Fish tracking/i)).toHaveAttribute("accept", ".zip");
+      await chooseArchive.setInputFiles({ name: "browser-a.zip", mimeType: "application/x-zip-compressed",
+        buffer: syntheticArchive("images/001.json") });
+      await expect(detectionSection.getByText(/1 selected/)).toBeVisible();
       await detectionSection.getByRole("button", { name: "Upload selected files" }).click();
       await expect(detectionSection.getByText(/Transfer failed/)).toBeVisible();
       await expect(detectionSection.getByRole("button", { name: "Finalize batch" })).toBeDisabled();
-      await detectionSection.getByRole("button", { name: "Retry browser-b.json" }).click();
-      await expect(detectionSection.getByText(/2 uploaded/)).toBeVisible();
-      assert.equal(attempts, 3, "Retry should transfer only the failed file");
+      await detectionSection.getByRole("button", { name: "Retry browser-a.zip" }).click();
+      await expect(detectionSection.getByText(/1 uploaded/)).toBeVisible();
+      assert.equal(attempts, 2, "Retry should transfer only the failed file");
       await expect(page.getByText("No finalized submissions yet.")).toBeVisible();
       await detectionSection.getByRole("button", { name: "Finalize batch" }).click();
       await expect(page.getByText(/Batch received. Receipt/)).toBeVisible();
       await page.reload();
       const receiptList = page.getByRole("region", { name: "Submission history" });
       await expect(receiptList.getByText(/Synthetic Browser Team.*HST/)).toBeVisible();
-      await expect(receiptList.getByText("Validation pending")).toBeVisible();
+      await expect(receiptList.getByText("Format validation pending")).toBeVisible();
       await expect(receiptList.getByText("Evaluation not started")).toBeVisible();
       await receiptList.getByRole("button", { name: "Copy receipt ID" }).click();
       await expect(receiptList.getByRole("status")).toContainText(/Receipt ID copied|Select the receipt ID/);
       await receiptList.getByRole("button", { name: "Show files" }).click();
-      await expect(receiptList.getByRole("link", { name: "browser-a.json" })).toBeVisible();
+      await expect(receiptList.getByRole("link", { name: "browser-a.zip" })).toBeVisible();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+
+      await page.getByRole("checkbox", { name: /independently invented synthetic data/ }).check();
+      const predictionSection = page.getByRole("region", { name: "Motion prediction" });
+      const choosePrediction = predictionSection.getByLabel(/Choose a file for Motion prediction/i);
+      await expect(choosePrediction).toHaveAttribute("accept", ".json");
+      await choosePrediction.setInputFiles({ name: "browser-b.json", mimeType: "application/json", buffer: previewSample });
+      await predictionSection.getByRole("button", { name: "Upload selected files" }).click();
+      await predictionSection.getByRole("button", { name: "Finalize batch" }).click();
+      await expect(receiptList.getByRole("button", { name: "Copy receipt ID" })).toHaveCount(2);
 
       await page.goto(`${origin}/admin/accounts`);
       await expect(page.getByText("Organizer access is required.")).toBeVisible();
@@ -914,7 +1019,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       await page.getByRole("link", { name: "Submissions", exact: true }).click();
       await expect(page).toHaveURL(`${origin}/admin/submissions`);
       await expect(page.getByRole("heading", { name: "Submission management" })).toBeVisible();
-      await page.getByLabel("Task", { exact: true }).selectOption("detection");
+      await page.getByLabel("Task", { exact: true }).selectOption("prediction");
       const receivedBatch = page.getByRole("row").filter({ hasText: "Synthetic Browser Team" });
       await receivedBatch.getByRole("checkbox", { name: /Select receipt/ }).check();
       await page.getByRole("button", { name: "Prepare export", exact: true }).click();

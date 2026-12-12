@@ -1,13 +1,13 @@
 import type { D1Database } from "@cloudflare/workers-types";
 import { z } from "zod";
-import type { CreateSubmissionInput, SubmissionFileInput, SubmissionPolicy } from "../src/services/submissions/contracts";
+import type { CreateSubmissionInput, SubmissionFileInput, SubmissionFormat, SubmissionPolicy } from "../src/services/submissions/contracts";
 import { ApiError } from "./http";
 
 export const clock = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 export const windowOpen = `s.enabled = 1 AND p.enabled = 1
   AND (s.opens_at IS NULL OR s.opens_at <= ${clock})
   AND (s.closes_at IS NULL OR s.closes_at > ${clock})
-  AND EXISTS (SELECT 1 FROM submission_format WHERE media_type = 'application/json')`;
+  AND EXISTS (SELECT 1 FROM submission_allowed_format WHERE task = p.task)`;
 
 export const submissionTask = z.enum(["detection", "tracking", "prediction"]);
 const fileInput: z.ZodType<SubmissionFileInput> = z.strictObject({
@@ -36,29 +36,49 @@ type PolicyTask = {
   max_files: number;
 };
 
+type TaskFormat = SubmissionFormat & { task: PolicyTask["task"] };
+
+// Check policy again inside the write, including drafts created before a policy change.
+export const allowedFile = `EXISTS (
+  SELECT 1 FROM submission_allowed_format fmt WHERE fmt.task = b.task
+    AND fmt.media_type = f.media_type AND substr(f.filename_key, -length(fmt.extension)) = fmt.extension
+)`;
+export const compatibleDraft = `NOT EXISTS (
+  SELECT 1 FROM submission_file f WHERE f.batch_id = b.id AND f.removed_at IS NULL AND NOT ${allowedFile}
+)`;
+
 export async function readSubmissionPolicy(db: D1Database): Promise<SubmissionPolicy> {
-  const [settings, taskRows, formatRows] = await db.batch<Settings | PolicyTask | { extension: string; mediaType: string }>([
+  const [settings, taskRows, formatRows] = await db.batch<Settings | PolicyTask | TaskFormat>([
     db.prepare("SELECT * FROM submission_settings WHERE id = 1"),
     db.prepare(`SELECT p.*, (${windowOpen}) AS available FROM submission_task_policy p CROSS JOIN submission_settings s`),
-    db.prepare("SELECT extension, media_type AS mediaType FROM submission_format WHERE media_type = 'application/json'"),
+    db.prepare("SELECT task, extension, media_type AS mediaType FROM submission_allowed_format ORDER BY task, extension"),
   ]);
   const config = settings.results[0] as Settings | undefined;
   if (!config || taskRows.results.length !== submissionTask.options.length) throw new ApiError("SUBMISSION_UNAVAILABLE");
+  const formats = formatRows.results as TaskFormat[];
+  const format = ({ extension, mediaType }: SubmissionFormat) => ({ extension, mediaType });
   return {
     opensAt: config.opens_at, closesAt: config.closes_at, allowResubmissions: !!config.allow_resubmissions,
     maxFileBytes: config.max_file_bytes, maxBatchBytes: config.max_batch_bytes, maxTeamBytes: config.max_team_bytes,
     concurrentUploads: config.parallel_uploads, draftTtlSeconds: config.draft_ttl_seconds,
     tasks: Object.fromEntries((taskRows.results as PolicyTask[]).map((row) => [
-      row.task, { available: !!row.available, minFiles: row.min_files, maxFiles: row.max_files },
+      row.task, {
+        available: !!row.available, minFiles: row.min_files, maxFiles: row.max_files,
+        formats: formats.filter((entry) => entry.task === row.task).map(format),
+      },
     ])) as SubmissionPolicy["tasks"],
-    formats: formatRows.results as SubmissionPolicy["formats"],
+    formats: [...new Map(formats.map((entry) => [entry.extension, format(entry)])).values()],
   };
 }
 
-export function checkedManifest(files: SubmissionFileInput[], policy: SubmissionPolicy) {
+export function acceptsFile(formats: SubmissionFormat[], filename: string, mediaType: string) {
+  return formats.some((format) => mediaType === format.mediaType && filename.toLowerCase().endsWith(format.extension));
+}
+
+export function checkedManifest(files: SubmissionFileInput[], policy: SubmissionPolicy, task: PolicyTask["task"]) {
   const manifest = files.map((file) => {
     const filenameKey = file.filename.normalize("NFC").toLowerCase();
-    if (!policy.formats.some((format) => file.mediaType === format.mediaType && filenameKey.endsWith(format.extension))) {
+    if (!acceptsFile(policy.tasks[task].formats, filenameKey, file.mediaType)) {
       throw new ApiError("UNSUPPORTED_SUBMISSION_FILE");
     }
     if (file.byteLength > policy.maxFileBytes) throw new ApiError("SUBMISSION_TOO_LARGE");

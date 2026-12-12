@@ -67,7 +67,11 @@ function CollectionSettings({ settings, onSaved, onError }: {
         ? <>Finalize before <time dateTime={policy.closesAt}>{formatHst(policy.closesAt)}</time></> : "No deadline configured"}
         {policy.opensAt && <> · Opens <time dateTime={policy.opensAt}>{formatHst(policy.opensAt)}</time></>}</p>
       <p className="hint">{formatBytes(policy.maxFileBytes)} per file · {formatBytes(policy.maxBatchBytes)} per batch · {formatBytes(policy.maxTeamBytes)} per team · {policy.concurrentUploads} concurrent uploads per team</p>
-      <p className="hint">{competitionTasks.map((task) => `${taskLabels[task]} ${policy.tasks[task].minFiles}–${policy.tasks[task].maxFiles} files`).join(" · ")} · {policy.formats.map(({ extension }) => extension).join(", ") || "No formats enabled"}</p>
+      <p className="hint">{competitionTasks.map((task) => {
+        const { minFiles, maxFiles, formats } = policy.tasks[task];
+        const count = minFiles === maxFiles ? minFiles : `${minFiles}–${maxFiles}`;
+        return `${taskLabels[task]} · ${count} ${maxFiles === 1 ? "file" : "files"} (${formats.map(({ extension }) => extension).join(", ") || "disabled"})`;
+      }).join(" · ")}</p>
       <p className="hint">Resubmission {policy.allowResubmissions ? "allowed, with all received attempts retained" : "disabled after a received attempt"}</p>
       <dialog ref={dialog} className="tone-navy m-auto max-h-[90svh] w-[min(36rem,calc(100%-2rem))] overflow-y-auto rounded-card border border-(--line) p-6 backdrop:bg-(--overlay)"
         aria-labelledby="confirm-availability" onCancel={(event) => { if (busy) event.preventDefault(); }}>

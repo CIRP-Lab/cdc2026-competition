@@ -7,14 +7,14 @@ import {
 import { activeActor, actorBindings, type Principal } from "./authorization";
 import { ApiError } from "./http";
 import { listTeams } from "./profiles";
-import { clock, readSubmissionPolicy, submissionTask } from "./submission-policy";
+import { clock, compatibleDraft, readSubmissionPolicy, submissionTask } from "./submission-policy";
 
 const effectiveStatus = `CASE
   WHEN b.status = 'received' THEN 'received'
   WHEN b.status = 'abandoned' OR b.expires_at <= ${clock} THEN 'abandoned'
   WHEN EXISTS (SELECT 1 FROM submission_file f JOIN submission_attempt a ON a.file_id = f.id
     WHERE f.batch_id = b.id AND f.removed_at IS NULL AND a.status = 'writing' AND a.lease_until > ${clock}) THEN 'uploading'
-  WHEN stats.file_count BETWEEN p.min_files AND p.max_files AND stats.file_count = stats.uploaded_files THEN 'ready'
+  WHEN stats.file_count BETWEEN p.min_files AND p.max_files AND stats.file_count = stats.uploaded_files AND ${compatibleDraft} THEN 'ready'
   ELSE 'draft' END`;
 
 const statsJoin = `JOIN submission_task_policy p ON p.task = b.task

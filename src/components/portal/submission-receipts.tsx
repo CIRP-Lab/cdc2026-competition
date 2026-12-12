@@ -6,12 +6,18 @@ import { StatusChip } from "@/components/ui/status-chip";
 import { taskLabels } from "@/content/portal";
 import { formatBytes } from "@/lib/format";
 import { authRequest, AuthRequestError } from "@/services/auth/client";
-import type { ReceivedSubmission, SubmissionBatch } from "@/services/submissions/contracts";
+import type { ReceivedSubmission, SubmissionBatch, SubmissionFile } from "@/services/submissions/contracts";
 
 const hawaiiTime = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Pacific/Honolulu",
 });
 export const formatHst = (iso: string) => `${hawaiiTime.format(new Date(iso))} HST`;
+
+export function transportLabel(status: SubmissionFile["transportStatus"]) {
+  if (status === "zip_signature_checked") return "ZIP headers checked";
+  if (status === "json_syntax_checked") return "JSON syntax checked";
+  return "JSON syntax pending";
+}
 
 export function SubmissionReceiptCard({ submission, onSessionError }: {
   submission: ReceivedSubmission;
@@ -55,7 +61,7 @@ export function SubmissionReceiptCard({ submission, onSessionError }: {
       </p>
       <div className="flex flex-wrap gap-2">
         <StatusChip variant="accent">Received</StatusChip>
-        <StatusChip>Validation {validationStatus.replace("_", " ")}</StatusChip>
+        <StatusChip>Format validation {validationStatus.replace("_", " ")}</StatusChip>
         <StatusChip>Evaluation {evaluationStatus === "not_evaluated" ? "not started" : evaluationStatus}</StatusChip>
         {receipt.eligibility === "test" && <StatusChip>Noncompetitive test</StatusChip>}
       </div>
@@ -72,7 +78,7 @@ export function SubmissionReceiptCard({ submission, onSessionError }: {
             <li key={file.id} className="flex flex-wrap justify-between gap-2 py-2">
               <a className="link wrap-anywhere" href={`${api}/files/${file.id}`} download={file.filename}>{file.filename}</a>
               <span className="text-(--muted)">{formatBytes(file.byteLength)} ·{" "}
-                {file.transportStatus === "json_syntax_checked" ? "JSON syntax checked" : "JSON syntax pending"}</span>
+                {transportLabel(file.transportStatus)}</span>
             </li>
           ))}
         </ul>

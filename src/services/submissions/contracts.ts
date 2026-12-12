@@ -12,6 +12,11 @@ export interface CreateSubmissionInput {
   files: SubmissionFileInput[];
 }
 
+export interface SubmissionFormat {
+  extension: string;
+  mediaType: string;
+}
+
 export interface SubmissionPolicy {
   opensAt: string | null;
   closesAt: string | null;
@@ -21,8 +26,8 @@ export interface SubmissionPolicy {
   maxTeamBytes: number;
   concurrentUploads: number;
   draftTtlSeconds: number;
-  formats: { extension: string; mediaType: string }[];
-  tasks: Record<CompetitionTask, { available: boolean; minFiles: number; maxFiles: number }>;
+  formats: SubmissionFormat[];
+  tasks: Record<CompetitionTask, { available: boolean; minFiles: number; maxFiles: number; formats: SubmissionFormat[] }>;
 }
 
 export interface SubmissionFile extends SubmissionFileInput {
@@ -30,7 +35,7 @@ export interface SubmissionFile extends SubmissionFileInput {
   status: "pending" | "uploading" | "uploaded";
   uploadedAt: string | null;
   sha256: string | null;
-  transportStatus: "json_syntax_checked" | "syntax_pending" | null;
+  transportStatus: "json_syntax_checked" | "syntax_pending" | "zip_signature_checked" | null;
 }
 
 export interface SubmissionReceipt {

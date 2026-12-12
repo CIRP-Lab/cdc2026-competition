@@ -2,7 +2,8 @@ import type { D1Database, R2Bucket, R2Object } from "@cloudflare/workers-types";
 import { createHash } from "node:crypto";
 import { activeActor, actorBindings, type Principal } from "./authorization";
 import { ApiError, readBytes } from "./http";
-import { clock, readSubmissionPolicy, windowOpen } from "./submission-policy";
+import { acceptsFile, allowedFile, clock, readSubmissionPolicy, windowOpen } from "./submission-policy";
+import { checkZipDirectory, checkZipHeader, localHeaderBytes } from "./submission-zip";
 import { batchFiles, editDraft, teamBytes, type BatchRow, type FileRow } from "./submissions";
 
 declare const FixedLengthStream: typeof import("@cloudflare/workers-types").FixedLengthStream;
@@ -48,7 +49,7 @@ async function transfer(request: Request, file: FileRow, bucket: R2Bucket, key: 
   let checksum: string;
   let transportStatus: NonNullable<FileRow["transport_status"]>;
 
-  if (file.byte_length <= syntaxCheckBytes) {
+  if (file.media_type === "application/json" && file.byte_length <= syntaxCheckBytes) {
     const bytes = await readBytes(request, file.byte_length, "SUBMISSION_TOO_LARGE", timeout);
     if (bytes.byteLength !== file.byte_length) throw new ApiError("INVALID_INPUT");
     try {
@@ -63,16 +64,31 @@ async function transfer(request: Request, file: FileRow, bucket: R2Bucket, key: 
     const hash = createHash("sha256");
     const fixed = new FixedLengthStream(file.byte_length);
     const abort = new AbortController();
+    const zipHeader = file.media_type === "application/zip" ? Buffer.alloc(localHeaderBytes) : null;
+    let jsonStarted = false;
     let size = 0;
     const count = new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
+        if (size + chunk.byteLength > file.byte_length) throw new ApiError("SUBMISSION_TOO_LARGE");
+        if (zipHeader && size < zipHeader.length) {
+          zipHeader.set(chunk.subarray(0, zipHeader.length - size), size);
+          if (size + chunk.byteLength >= zipHeader.length) checkZipHeader(zipHeader);
+        } else if (!zipHeader && !jsonStarted) {
+          // Larger JSON stays streamed. Only check for a plausible JSON value after whitespace.
+          const first = chunk.find((byte) => byte !== 32 && byte !== 10 && byte !== 13 && byte !== 9);
+          if (first !== undefined) {
+            if (!'{"[-0123456789tfn'.includes(String.fromCharCode(first))) throw new ApiError("INVALID_SUBMISSION_JSON");
+            jsonStarted = true;
+          }
+        }
         size += chunk.byteLength;
-        if (size > file.byte_length) throw new ApiError("SUBMISSION_TOO_LARGE");
         hash.update(chunk);
         controller.enqueue(chunk);
       },
       flush() {
         if (size !== file.byte_length) throw new ApiError("INVALID_INPUT");
+        if (zipHeader && size < zipHeader.length) throw new ApiError("INVALID_SUBMISSION_ZIP");
+        if (!zipHeader && !jsonStarted) throw new ApiError("INVALID_SUBMISSION_JSON");
       },
     });
     const pump = request.body.pipeThrough(count).pipeTo(fixed.writable as WritableStream, {
@@ -104,6 +120,9 @@ export async function uploadFile(
   const policy = await readSubmissionPolicy(db);
   if (!policy.tasks[batch.task].available) throw new ApiError("SUBMISSIONS_CLOSED");
   if (batch.status !== "draft" || batch.expires_at <= new Date().toISOString()) throw new ApiError("SUBMISSION_CONFLICT");
+  if (!acceptsFile(policy.tasks[batch.task].formats, file.filename, file.media_type)) {
+    throw new ApiError("UNSUPPORTED_SUBMISSION_FILE");
+  }
   if (file.byte_length > policy.maxFileBytes) throw new ApiError("SUBMISSION_TOO_LARGE");
 
   const attempt = crypto.randomUUID();
@@ -114,7 +133,7 @@ export async function uploadFile(
     FROM submission_file f JOIN submission_batch b ON b.id = f.batch_id
     JOIN submission_task_policy p ON p.task = b.task CROSS JOIN submission_settings s
     WHERE f.id = ? AND b.id = ? AND b.team_id = ? AND ${activeActor} AND ${editDraft} AND ${windowOpen}
-      AND f.removed_at IS NULL AND f.attempt_id IS NULL AND f.byte_length <= s.max_file_bytes
+      AND ${allowedFile} AND f.removed_at IS NULL AND f.attempt_id IS NULL AND f.byte_length <= s.max_file_bytes
       AND ${teamBytes} <= s.max_team_bytes
       AND NOT EXISTS (
         SELECT 1 FROM submission_attempt a WHERE a.file_id = f.id AND a.status <> 'stored' AND a.lease_until > ${clock}
@@ -135,6 +154,7 @@ export async function uploadFile(
   try {
     const { object, checksum, transportStatus } = await transfer(request, file, bucket, key);
     putConfirmed = true;
+    if (file.media_type === "application/zip") await checkZipDirectory(bucket, object);
     // A transfer that began in-window may settle after closing. Finalization has a separate window check.
     const [written] = await db.batch([
       db.prepare(`UPDATE submission_file SET attempt_id = ?

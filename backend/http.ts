@@ -26,6 +26,7 @@ const errors = {
   SUBMISSION_LIMIT: [409, "This selection exceeds the task, batch, or team storage limit."],
   SUBMISSION_TOO_LARGE: [413, "The file exceeds the configured or selected byte length."],
   UNSUPPORTED_SUBMISSION_FILE: [415, "The filename and file type must match an allowed format."],
+  INVALID_SUBMISSION_ZIP: [422, "Choose a nonempty ZIP archive with intact file and directory headers."],
   INVALID_SUBMISSION_JSON: [422, "The file must contain valid UTF-8 JSON."],
   SUBMISSION_INCOMPLETE: [409, "Every selected file must be stored and verified before you finalize."],
   UPLOAD_BUSY: [409, "An upload is already active or the transfer limit is reached. Try again shortly."],
