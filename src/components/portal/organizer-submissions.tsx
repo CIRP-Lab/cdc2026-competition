@@ -253,7 +253,7 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
         {prepared && <Notice tone={prepared.status === "failed" ? "warning" : "info"} role="status">
           <p>Export {prepared.status} · {prepared.manifest.selectedReceiptIds.length} {prepared.manifest.selectedReceiptIds.length === 1 ? "receipt" : "receipts"}</p>
           <p className="wrap-anywhere">Export ID <code>{prepared.id}</code></p>
-          <p className="hint">Use this ID with the authenticated organizer export utility with the same portal origin to retrieve the selected files.</p>
+          <p className="hint">Run the organizer export utility with this ID and the current portal origin to retrieve and verify the selected files.</p>
           <button className="link" type="button" onClick={() => void refreshExport(prepared.id)}>Refresh export status</button>
         </Notice>}
       </section>

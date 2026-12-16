@@ -111,7 +111,7 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
       if (query.size > (before === null ? 0 : 1) || (before !== null && !uuid.test(before))) throw new ApiError("INVALID_INPUT");
       const history = await submissionHistory(db, owner, null, before);
       const policy = await readSubmissionPolicy(db);
-      return result<TeamSubmissions>({ ...history, policy: collectionAccess ? policy : closeSubmissionPolicy(policy),
+      return result<TeamSubmissions>({ ...history, syntheticOnly: env.PORTAL_ENV !== "production" || actor.account.eligibility !== "competition", policy: collectionAccess ? policy : closeSubmissionPolicy(policy),
         drafts: collectionAccess ? await teamDrafts(db, owner) : [] });
     }
   }

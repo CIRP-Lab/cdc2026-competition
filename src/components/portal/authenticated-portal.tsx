@@ -237,7 +237,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
           </>
         )}
         {hosted && account?.role !== "organizer" && (
-          <p className="text-sm">Competition submissions are closed. For access or download help, contact <a className="underline" href={`mailto:${competition.contact}`}>{competition.contact}</a>. Never send an access key by email.</p>
+          <p className="text-sm">Check Submissions for current availability. For access or download help, contact <a className="underline" href={`mailto:${competition.contact}`}>{competition.contact}</a>. Never send an access key by email.</p>
         )}
         {account && settings && (
           <>
@@ -278,7 +278,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
               </>
             )}
             {path === "/submit" ? <AuthenticatedSubmissions key={account.id} onSessionError={onSubmissionSessionError} />
-              : <Link href="/submit" className={hosted ? "btn btn-quiet" : "btn btn-primary"}>{hosted ? "Review submission history" : "Upload files or review receipts"}</Link>}
+              : <Link href="/submit" className={hosted ? "btn btn-quiet" : "btn btn-primary"}>Upload files or review receipts</Link>}
           </>
         )}
         {account && !settings && path === "/admin/submissions" && account.role === "organizer" && (

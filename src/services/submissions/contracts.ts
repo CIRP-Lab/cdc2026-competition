@@ -73,5 +73,6 @@ export interface SubmissionHistory {
 
 export interface TeamSubmissions extends SubmissionHistory {
   policy: SubmissionPolicy;
+  syntheticOnly: boolean;
   drafts: SubmissionBatch[];
 }

@@ -69,11 +69,11 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     try { return await action(proxy.env.DB, proxy.env.PHOTOS, proxy.env.SUBMISSIONS); }
     finally { await proxy.dispose(); }
   }
-  async function restart(originValue = origin, local = "true", portalEnv?: "staging" | "production") {
+  async function restart(originValue = origin, local = "true", portalEnv?: "staging" | "production", access = "disabled") {
     if (worker) await worker.stop();
     worker = await unstable_dev("tests/fixtures/submission-worker.ts", {
       config, envFiles: [envFile], ip: "127.0.0.1", port: 0, local: true, persist: true, persistTo: state,
-      vars: { AUTH_ORIGIN: originValue, AUTH_LOCAL: local, AUTH_SECRET: secret, ...(portalEnv ? { PORTAL_ENV: portalEnv } : {}) },
+      vars: { SUBMISSION_ACCESS: access, AUTH_ORIGIN: originValue, AUTH_LOCAL: local, AUTH_SECRET: secret, ...(portalEnv ? { PORTAL_ENV: portalEnv } : {}) },
       logLevel: "none", inspect: false,
       experimental: { forceLocal: true, disableDevRegistry: true, disableExperimentalWarning: true, watch: false },
     });
@@ -1140,6 +1140,13 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     assert.equal(overview.settings.collectionLocked, true);
     await denied("/api/admin/competition/settings", "SUBMISSIONS_CLOSED", 409, { client: admin, method: "PATCH", origin: secureOrigin });
 
+    await restart(secureOrigin, "false", "production", "enabled");
+    const unlocked = (await call<OrganizerOverview>("/api/admin/submissions/overview", { client: admin })).result;
+    assert.ok(!unlocked.settings.collectionLocked);
+    assert.equal((await call<TeamSubmissions>("/api/submissions", { client })).result.syntheticOnly, true);
+    await denied("/api/team/photo", "FORBIDDEN", 403, { client, method: "PUT", origin: secureOrigin,
+      image: { bytes: photos.png, type: "image/png" } });
+    await restart(secureOrigin, "false", "production");
     // Use the synthetic staging identity in the production-mode Worker.
     const recovery = await dbAction(async (db) => {
       const rows = (await db.prepare(provisioningInventory).all<Parameters<typeof organizerRecoveryPlan>[1][number]>()).results;

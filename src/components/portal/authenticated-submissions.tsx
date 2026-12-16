@@ -98,13 +98,14 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
       {state && (
         <>
           {process.env.CDC_RESOLVED_HOSTED === "true" && !Object.values(state.policy.tasks).some((task) => task.available)
-            ? <Notice tone="info">Collection is closed. Existing receipts confirm collection only, not format validation.</Notice>
+            ? <Notice tone="info">Collection is closed. Existing receipts confirm delivery only.{" "}
+              <button className="link" type="button" onClick={() => void load()}>Refresh availability</button></Notice>
             : <>
           <div className="card flex flex-wrap items-start justify-between gap-4 p-5">
             <label className="flex items-start gap-3">
               <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.currentTarget.checked)}
                 className="mt-0.5 size-5 shrink-0 accent-(--accent)" />
-              <span>{submitCopy.acknowledgement}</span>
+              <span>{state.syntheticOnly ? submitCopy.acknowledgement : "I have selected the intended files for my team and understand that I must finalize each task to receive a receipt."}</span>
             </label>
             <div className="space-y-2 text-sm">
               <StatusChip variant={Object.values(state.policy.tasks).some((task) => task.available) ? "accent" : "pending"}>
@@ -112,7 +113,8 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
               </StatusChip>
               {state.policy.opensAt && <p>Opens <time dateTime={state.policy.opensAt}>{formatHst(state.policy.opensAt)}</time></p>}
               {state.policy.closesAt && <p>Finalize before <time dateTime={state.policy.closesAt}>{formatHst(state.policy.closesAt)}</time></p>}
-              <p className="hint">Provisional upload limits · {formatBytes(state.policy.maxFileBytes)} per file · {formatBytes(state.policy.maxBatchBytes)} per batch</p>
+              <p className="hint">Upload limits · {formatBytes(state.policy.maxFileBytes)} per file · {formatBytes(state.policy.maxBatchBytes)} per batch</p>
+              <p className="hint">{state.policy.allowResubmissions ? "Resubmissions are enabled. Earlier receipts are retained." : "One received submission per task."}</p>
               <button className="btn btn-quiet" type="button" onClick={() => void load()}>Refresh availability</button>
             </div>
           </div>

@@ -250,7 +250,9 @@ export async function finalizeBatch(db: D1Database, bucket: R2Bucket, actor: Pri
       file_count = ?, total_bytes = ?, validation_status = 'pending'
     WHERE b.id = ? AND b.team_id = ? AND b.revision = ? AND ${compatibleDraft} AND ${editDraft} AND ${validWindow} AND ${activeActor}
       AND EXISTS (SELECT 1 FROM submission_settings s JOIN submission_task_policy p ON p.task = b.task
-        WHERE ? BETWEEN p.min_files AND p.max_files AND ? <= s.max_batch_bytes AND ? <= s.max_file_bytes)
+        WHERE ? BETWEEN p.min_files AND p.max_files AND ? <= s.max_batch_bytes AND ? <= s.max_file_bytes
+          AND (s.allow_resubmissions = 1 OR NOT EXISTS (
+            SELECT 1 FROM submission_batch prior WHERE prior.team_id = b.team_id AND prior.task = b.task AND prior.status = 'received')))
     RETURNING *`)
     .bind(crypto.randomUUID(), files.length, total, batch.id, batch.team_id, batch.revision,
       ...actorBindings(actor), files.length, total, largest).first<BatchRow>();

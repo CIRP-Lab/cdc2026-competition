@@ -28,8 +28,8 @@ function packagingHint(task: CompetitionTask, limits: SubmissionPolicy["tasks"][
   const extensions = limits.formats.map(({ extension }) => extension);
   if (!extensions.length) return "No upload format is enabled for this task.";
   if (limits.maxFiles === 1 && extensions.length === 1) {
-    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing one JSON file per image.";
-    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing one JSON file per chunk.";
+    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing one JSON file per image at chunk_id/image_stem.json.";
+    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing one JSON file per chunk at chunk_id.json.";
     if (extensions[0] === ".json" && task === "prediction") return "Upload one JSON file containing your predictions.";
   }
   return `Choose ${limits.minFiles}–${limits.maxFiles} files per batch (${extensions.join(", ")}).`;
@@ -123,6 +123,11 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
 
   async function upload(batchId: string, entry: SubmissionFile, file: File, signal: AbortSignal) {
     try {
+      if (entry.mediaType === "application/json" && file.size > 256 * 1024) {
+        // The Worker streams larger originals. Give browser users a full syntax check too.
+        try { JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer())); }
+        catch { throw new AuthRequestError("INVALID_SUBMISSION_JSON", "Correct the UTF-8 JSON syntax and select the corrected file."); }
+      }
       const { batch } = await transferSubmissionFile(`${api}/${batchId}/files/${entry.id}`, file, entry.mediaType,
         (loaded) => setTransfers((current) => ({ ...current, [entry.id]: { loaded } })), signal);
       onBatch(batch, task);
