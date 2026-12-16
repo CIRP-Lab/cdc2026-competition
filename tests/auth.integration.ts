@@ -82,6 +82,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   const issued = new Map<string, string>();
   async function call<T>(path: string, options: {
     client?: Client; method?: "POST" | "PATCH" | "PUT" | "DELETE"; data?: unknown; origin?: string; status?: number;
+    sample?: string;
     upload?: { bytes: Buffer | ReadableStream<Uint8Array>; type?: string };
     image?: { bytes: Buffer; type: string; extension?: string };
   } = {}) {
@@ -89,6 +90,10 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     const headers = new Headers();
     if (options.method) headers.set("Origin", options.origin ?? origin);
     if (options.data !== undefined) headers.set("Content-Type", "application/json");
+    if (options.sample) {
+      headers.set("X-Task", "prediction");
+      headers.set("X-Filename", options.sample);
+    }
     if (options.upload) headers.set("Content-Type", options.upload.type ?? "application/json");
     if (options.image) {
       headers.set("Content-Type", options.image.type);
@@ -102,7 +107,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       ...(uploadBody instanceof ReadableStream ? { duplex: "half" } : {}),
       signal: AbortSignal.timeout(15_000),
     });
-    const result = (response.headers.get("content-type")?.startsWith("image/") || response.headers.has("content-disposition")
+    const result = (response.headers.has("X-Job") || response.headers.get("content-type")?.startsWith("image/") || response.headers.has("content-disposition")
       ? Buffer.from(await response.arrayBuffer()) : await response.json()) as T;
     const cookies = response.headers.getSetCookie();
     if (options.client) {
@@ -294,6 +299,33 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   await denied(unauthorized, "PASSWORD_CHANGE_REQUIRED", 403, { client: organizer });
   const organizerPassword = newPassword();
   await change(organizer, credential("demo-organizer"), organizerPassword);
+  await t.test("sample jobs are private, leased once and independent of receipts", async () => {
+    const path = "/api/admin/format-checks";
+    const sample = Buffer.from("[]");
+    const opts = { method: "POST", client: organizer, data: {} } as const;
+    await denied(path, "FORBIDDEN", 403, { client: team });
+    await denied(path + "/claim", "FORBIDDEN", 403, { ...opts, client: team });
+    const before = await dbAction(db => db.prepare("SELECT count(*) n FROM submission_batch").first("n"));
+    await call(path, { client: organizer, method: "POST", upload: { bytes: sample }, sample: "synthetic.json" });
+    const [a,b] = await Promise.all([call<Buffer>(path + "/claim", opts), call<Buffer>(path + "/claim", opts)]);
+    const claimed = a.result ? a : b;
+    assert.equal(Number(!!a.result)+Number(!!b.result), 1);
+    assert.ok(claimed.result.equals(sample));
+    const {id,lease} = JSON.parse(claimed.headers.get("X-Job")!);
+    const report = { ...opts, data: { id, lease, result: "passed" } };
+    await denied(path + "/result","INVALID_INPUT",400,{ ...report, data: { id, lease, result: "raw diagnostic" } });
+    await call(path + "/result", report);
+    await denied(path + "/result", "SUBMISSION_CONFLICT", 409, report);
+    const view = await call<{samples: {status:string}[]}>(path, { client: organizer });
+    assert.equal(view.result.samples[0].status, "passed");
+    assert.equal(before, await dbAction(db => db.prepare("SELECT count(*) n FROM submission_batch").first("n")));
+    await dbAction(async (db, _photos, bucket) => {
+      const key = "preliminary/" + id;
+      assert.equal((await bucket.get(key))?.size, sample.length);
+      await bucket.delete(key);
+      await db.prepare("DELETE FROM format_check WHERE id=?").bind(id).run();
+    });
+  });
   const adminTeams = (await call<TeamListResponse>("/api/admin/teams", { client: organizer })).result.teams;
   assert.equal(adminTeams.filter(({ eligibility }) => eligibility === "competition").length, 4);
   const inspection = await getProfile(organizer, `/api/admin/teams/${edited.id}`);

@@ -12,6 +12,8 @@ import { ApiError, body, errorResponse, json } from "./http";
 import { activeActor, actorBindings, requireOrganizer, requireReady, type Principal } from "./authorization";
 import { handleDatasetRoute, matchDatasetRoute } from "./dataset-routes";
 import { matchProfileRoute, handleProfileRoute } from "./profile-routes";
+import { formatChecks } from "./format-checks";
+import { checksPath } from "../src/services/submissions/checks";
 import { matchSubmissionRoute, handleSubmissionRoute } from "./submission-routes";
 
 const password = z.string().min(1).max(maximumPasswordLength);
@@ -178,7 +180,8 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
     || (method === "POST" && (path === "/api/auth/logout" || path === "/api/auth/change-password" || (!!env.PORTAL_ENV && path === "/api/auth/access-key")));
   const action = accountAction.exec(path);
   const profileAction = matchProfileRoute(method, path);
-  if (!authAction && !profileAction && !submissionAction && !datasetAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
+  const sample = path === checksPath || path.startsWith(checksPath + "/");
+  if (!sample && !authAction && !profileAction && !submissionAction && !datasetAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
     (method === "PATCH" && action[2] === "status")))) throw new ApiError("NOT_FOUND");
 
   const actor = await principal(auth, db, headers);
@@ -193,6 +196,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   if (path === "/api/auth/access-key") return json(issueAccessKey(env.AUTH_SECRET, [actor.account.id, actor.account.version]), actor.headers);
 
   requireReady(actor);
+  if (sample) return formatChecks(request, env, actor);
   if (datasetAction) return handleDatasetRoute(request, env, actor, datasetAction);
   if (submissionAction) return handleSubmissionRoute(request, env, actor, submissionAction);
   if (profileAction) return handleProfileRoute(request, env, actor, profileAction);

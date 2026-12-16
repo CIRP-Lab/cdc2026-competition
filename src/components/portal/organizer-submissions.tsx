@@ -1,5 +1,6 @@
 "use client";
 
+import { SampleChecks } from "./sample-checks";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Notice } from "@/components/ui/notice";
@@ -167,6 +168,7 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
   return (
     <section aria-labelledby="received-heading" className="space-y-4">
       <h2 id="received-heading" className="text-xl font-semibold">Submission management</h2>
+      <SampleChecks onSessionError={onSessionError} />
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <legend className="sr-only">Submission filters</legend>
         <div><label className="field-label" htmlFor="filter-eligibility">Team eligibility</label>
@@ -251,7 +253,7 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
         {prepared && <Notice tone={prepared.status === "failed" ? "warning" : "info"} role="status">
           <p>Export {prepared.status} · {prepared.manifest.selectedReceiptIds.length} {prepared.manifest.selectedReceiptIds.length === 1 ? "receipt" : "receipts"}</p>
           <p className="wrap-anywhere">Export ID <code>{prepared.id}</code></p>
-          <p className="hint">Use this ID with the authenticated local export utility to retrieve the selected files.</p>
+          <p className="hint">Use this ID with the authenticated organizer export utility with the same portal origin to retrieve the selected files.</p>
           <button className="link" type="button" onClick={() => void refreshExport(prepared.id)}>Refresh export status</button>
         </Notice>}
       </section>

@@ -76,8 +76,8 @@ export function matchSubmissionRoute(method: string, path: string): Action | und
 }
 
 async function submit(request: Request, env: WorkerEnv, actor: Principal, action: Action) {
-  const fixtureStorage = allowsFixtureStorage(env);
-  if ((!fixtureStorage && env.PORTAL_ENV !== "production") || !env.SUBMISSIONS) throw new ApiError("NOT_FOUND", actor.headers);
+  const collectionAccess = allowsFixtureStorage(env) || (env.PORTAL_ENV === "production" && env.SUBMISSION_ACCESS === "enabled");
+  if ((!collectionAccess && env.PORTAL_ENV !== "production") || !env.SUBMISSIONS) throw new ApiError("NOT_FOUND", actor.headers);
   const db = env.DB;
   const bucket = env.SUBMISSIONS;
   const { role, teamId } = actor.account;
@@ -87,10 +87,10 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
   const result = <T>(value: T, status = 200) => json(value, actor.headers, status);
   const clean = (id: string) => cleanSubmissionObjects(db, bucket, id).catch(() => {});
 
-  if (!fixtureStorage && !["list", "overview", "settings", "read", "receipt"].includes(action.kind)) {
+  if (!collectionAccess && !["list", "overview", "settings", "read", "receipt"].includes(action.kind)) {
     throw new ApiError("SUBMISSIONS_CLOSED", actor.headers);
   }
-  const settingsView = (settings: Awaited<ReturnType<typeof organizerSettings>>) => fixtureStorage ? settings
+  const settingsView = (settings: Awaited<ReturnType<typeof organizerSettings>>) => collectionAccess ? settings
     : { ...settings, enabled: false, collectionLocked: true, policy: closeSubmissionPolicy(settings.policy) };
   switch (action.kind) {
     case "overview": {
@@ -111,8 +111,8 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
       if (query.size > (before === null ? 0 : 1) || (before !== null && !uuid.test(before))) throw new ApiError("INVALID_INPUT");
       const history = await submissionHistory(db, owner, null, before);
       const policy = await readSubmissionPolicy(db);
-      return result<TeamSubmissions>({ ...history, policy: fixtureStorage ? policy : closeSubmissionPolicy(policy),
-        drafts: fixtureStorage ? await teamDrafts(db, owner) : [] });
+      return result<TeamSubmissions>({ ...history, policy: collectionAccess ? policy : closeSubmissionPolicy(policy),
+        drafts: collectionAccess ? await teamDrafts(db, owner) : [] });
     }
   }
 

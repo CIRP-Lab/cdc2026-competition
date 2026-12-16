@@ -121,7 +121,8 @@ export async function exportToDirectory(
   }
 }
 
-function localOrigin(value: string) {
+export function operatorOrigin(value: string) {
+  if (["https://cdc2026-portal-staging.cirp-lab.workers.dev", "https://cdc2026-portal.cirp-lab.workers.dev"].includes(value)) return value;
   const url = new URL(value);
   if (url.origin !== value || url.protocol !== "http:" || url.hostname !== "127.0.0.1") {
     throw new Error("Use the exact HTTP origin of a numeric loopback server, for example http://127.0.0.1:3000.");
@@ -129,7 +130,7 @@ function localOrigin(value: string) {
   return url.origin;
 }
 
-async function organizerApi(origin: string, authOrigin: string, identifier: string, password: string) {
+export async function organizerApi(origin: string, authOrigin: string, identifier: string, password: string) {
   let cookie: string | undefined;
   async function request(path: string, method = "GET", data?: unknown) {
     const url = new URL(path, origin);
@@ -142,7 +143,7 @@ async function organizerApi(origin: string, authOrigin: string, identifier: stri
       }, body: data === undefined ? undefined : JSON.stringify(data),
     });
     for (const value of response.headers.getSetCookie()) {
-      if (/^cdc_auth\.session_token=/.test(value)) cookie = value.split(";")[0];
+      if (/^(?:__Secure-)?cdc_auth\.session_token=/.test(value)) cookie = value.split(";")[0];
     }
     if (!response.ok) {
       const failure = await response.json().catch(() => null) as AuthErrorResponse | null;
@@ -159,7 +160,7 @@ async function organizerApi(origin: string, authOrigin: string, identifier: stri
   return request;
 }
 
-async function readPassword() {
+export async function readPassword() {
   const terminal = Boolean(process.stdin.isTTY);
   const quiet = new Writable({ write(_chunk, _encoding, done) { done(); } });
   const input = createInterface({ input: process.stdin, output: terminal ? quiet : undefined, terminal, historySize: 0 });
@@ -197,8 +198,9 @@ The output directory must already exist outside a Git checkout. Passwords are re
   if (!values.list && !values.out) throw new Error("Supply an existing output directory with --out.");
   if (!values.list && (values.team || values.task)) throw new Error("Use --team and --task with --list, then select explicit batch IDs.");
   if (values["export-id"] && !submissionId.test(values["export-id"])) throw new Error("Invalid export ID.");
-  const origin = localOrigin(values.origin!);
-  const authOrigin = localOrigin(values["auth-origin"] ?? origin);
+  const origin = operatorOrigin(values.origin!);
+  const authOrigin = operatorOrigin(values["auth-origin"] ?? origin);
+  if (origin.startsWith("https:") && (authOrigin !== origin || !values.organizer || values.organizer === "demo-organizer" && !origin.includes("-staging."))) throw new Error("Confirm the hosted organizer and matching origin.");
   const request = await organizerApi(origin, authOrigin, values.organizer!, await readPassword());
   try {
     if (values.list) {

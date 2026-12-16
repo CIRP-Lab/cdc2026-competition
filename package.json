@@ -34,7 +34,8 @@
     "dataset:stage": "node --import tsx scripts/dataset-stage.ts",
     "organizer:export": "node --import tsx scripts/organizer-export.ts",
     "test:dataset": "node --import tsx --test tests/dataset.integration.ts",
-    "test:auth": "node --import tsx --test tests/auth.integration.ts"
+    "test:auth": "node --import tsx --test tests/auth.integration.ts",
+    "format:runner": "node --import tsx scripts/format-runner.ts"
   },
   "dependencies": {
     "@cf-wasm/photon": "0.4.0",

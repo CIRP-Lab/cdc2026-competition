@@ -1,0 +1,21 @@
+export const checksPath = "/api/admin/format-checks";
+export const sampleLimit = 8 * 1024 * 1024;
+export const feedback = {
+  passed: "Passed",
+  unavailable: "Verification unavailable. Check the runner, local reference package and settings, then retry.",
+  zip: "Use an intact ZIP with only JSON files, safe unique paths and no links. Check the expansion limits.",
+  layout: "Detection needs chunk/image_stem.json. Tracking needs chunk.json. Remove any wrapper folder.",
+  json: "Use valid UTF-8 JSON without duplicate keys or nonfinite numbers.",
+  list: "Each ZIP member must contain a JSON array of records.",
+  box: "Use a box with finite x, y, width and height. Origins must be nonnegative and dimensions positive.",
+  tracking: "Each record needs an image name, integer track_id and bbox object.",
+  prediction: "Check the prediction envelope, required fields, chunk ID and list structure.",
+  window: "Check observed and future frame sequences, stride and duplicate prediction windows.",
+  track: "Check track IDs, frame10_bbox, trajectory length and predicted center pairs.",
+};
+export type CheckCode = keyof typeof feedback;
+export interface Sample {
+  id: string; task: string; filename: string; created: number; sha256: string;
+  status: "pending" | "processing" | "passed" | "failed" | "unavailable";
+  result: CheckCode | null;
+}
