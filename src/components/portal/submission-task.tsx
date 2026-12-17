@@ -28,8 +28,8 @@ function packagingHint(task: CompetitionTask, limits: SubmissionPolicy["tasks"][
   const extensions = limits.formats.map(({ extension }) => extension);
   if (!extensions.length) return "No upload format is enabled for this task.";
   if (limits.maxFiles === 1 && extensions.length === 1) {
-    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing one JSON file per image.";
-    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing one JSON file per chunk.";
+    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing 340 JSON files, one per image. Use a folder named for each chunk ID and retain each image filename stem. The six folder counts are 75, 72, 43, 46, 31 and 73 in chunk order.";
+    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing six JSON files, one per chunk, with each filename matching its chunk ID plus .json.";
     if (extensions[0] === ".json" && task === "prediction") return "Upload one JSON file containing your predictions.";
   }
   return `Choose ${limits.minFiles}–${limits.maxFiles} files per batch (${extensions.join(", ")}).`;
@@ -208,9 +208,10 @@ export function SubmissionTask({ task, selectedReceipt, number, policy, draft, a
       <p className="mt-3 text-sm text-(--body)">{packagingHint(task, limits)}</p>
       <p className="hint">{limits.available ? "Open" : "Closed"} · {formatBytes(policy.maxFileBytes)} maximum per file
         {policy.closesAt && <> · Finalize before <time dateTime={policy.closesAt}>{formatHst(policy.closesAt)}</time></>}</p>
+      <p className="hint">{policy.allowResubmissions && limits.available ? "You can resubmit this task before the deadline. Finalized receipts remain in history." : "Resubmissions are currently unavailable."}</p>
       {selectedReceipt && <p className="text-sm wrap-anywhere">Selected for scoring · receipt <code>{selectedReceipt}</code></p>}
       {task === "prediction" && <div className="mt-3 space-y-2 text-sm">
-        <p>Observe 10 consecutive frames and predict fish center coordinates in pixels for the next 10. Advance one frame at a time within each chunk. Start over for each new chunk. Never use future frames to generate predictions.</p>
+        <p>Observe 10 consecutive frames and predict fish center coordinates in pixels for the next 10. Advance one frame at a time within each chunk. Start over for each new chunk. Never use future frames to generate predictions. Omitted windows receive zero during evaluation.</p>
         <table className="w-full max-w-md text-left">
           <caption className="text-left">Sliding windows · 226 across six chunks</caption>
           <thead><tr><th>Window</th><th>Observed</th><th>Predicted</th></tr></thead>

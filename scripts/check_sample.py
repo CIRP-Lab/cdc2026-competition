@@ -1,4 +1,5 @@
 """Private child process. Reads one original on stdin. Emits a fixed result code only."""
+from collections import Counter
 import math
 import os
 from pathlib import Path
@@ -6,9 +7,10 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
-sys.path.insert(0, os.environ["CDC_BRIDGE"])
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, os.environ["CDC_BRIDGE"])
 import bridge
-import safe_zip
+import safe_submission_zip as safe_zip
 
 
 def valid_box(box):
@@ -23,15 +25,19 @@ def valid_box(box):
 
 
 def structural(task, data, root):
+    depth = 2 if task == "detection" else 1
     try:
-        safe_zip.extract(data, root)
+        safe_zip.extract(data, root, depth)
     except safe_zip.InvalidArchive:
         return "zip"
+    paths = set()
     for file in root.rglob("*.json"):
         if file.is_dir():
             continue
-        if len(file.relative_to(root).parts) != (2 if task == "detection" else 1) or file.name == ".json":
+        path = file.relative_to(root)
+        if len(path.parts) != depth or file.name == ".json":
             return "layout"
+        paths.add(path)
         records = bridge.parse(file.read_bytes())
         if not isinstance(records, list):
             return "list"
@@ -43,6 +49,23 @@ def structural(task, data, root):
                 record = record.get("bbox")
             if not valid_box(record):
                 return "box"
+    counts = sorted(Counter(path.parts[0] for path in paths).values())
+    if task == "detection" and counts != [31, 43, 46, 72, 73, 75] or task == "tracking" and len(paths) != 6:
+        return "inventory"
+    reference = os.environ.get("CDC_DATASET")
+    split = os.environ.get("CDC_SPLIT")
+    if reference and split:
+        # Compare only against the local manifest, never labels or images.
+        with (Path(reference) / "manifest.json").open("rb") as manifest:
+            chunks = [c for c in bridge.parse(manifest.read(safe_zip.MAX_UPLOAD + 1))["chunks"] if c["split"] == split]
+        if sorted(len(c["frames"]) for c in chunks) != [31, 43, 46, 72, 73, 75]:
+            return "unavailable"
+        if task == "detection":
+            expected = {Path(c["chunk_id"], Path(f["image"]).stem + ".json") for c in chunks for f in c["frames"]}
+        else:
+            expected = {Path(c["chunk_id"] + ".json") for c in chunks}
+        if paths != expected:
+            return "filenames"
     return "passed"
 
 

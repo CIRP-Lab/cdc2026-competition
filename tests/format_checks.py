@@ -14,9 +14,14 @@ from test_bridge import synthetic_dataset
 
 
 def archive(name, payload):
+    return archive_entries([(name, payload)])
+
+
+def archive_entries(entries):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as out:
-        out.writestr(name, payload)
+        for name, payload in entries:
+            out.writestr(name, payload)
     return buffer.getvalue()
 
 
@@ -30,18 +35,39 @@ class SampleTests(unittest.TestCase):
 
     def test_structure(self):
         box = dict(x=1, y=2, width=3, height=4)
-        self.validate("detection", archive("sample/001.json", json.dumps([box])), "passed")
-        self.validate("tracking", archive("sample.json", json.dumps([dict(image="001.png", track_id=1, bbox=box)])), "passed")
+        self.validate("detection", archive("sample/001.json", json.dumps([box])), "inventory")
+        self.validate("tracking", archive("sample.json", json.dumps([dict(image="001.png", track_id=1, bbox=box)])), "inventory")
         self.validate("tracking", archive("sample.json", "[{}]"), "tracking")
         self.validate("detection", archive("sample/001.json", "[{}]"), "box")
         self.validate("detection", archive("sample/001.json", "{}"), "list")
-        self.validate("detection", archive("extra/sample/001.json", "[]"), "layout")
+        self.validate("detection", archive("extra/sample/001.json", "[]"), "inventory")
         self.validate("tracking", archive("sample.json", "["), "json")
 
     def test_archive(self):
         for data in (b"damage", archive("../unsafe.json", "[]"), archive("a.json", " " * 1000000),
                      archive("a.zip", "[]"), archive("a.json", "[]")[:-3]):
             self.validate("tracking", data, "zip")
+
+    def test_competition_archives(self):
+        sizes = (75, 72, 43, 46, 31, 73)
+        detect = [(f"chunk-{i}/{j}.json", "[]")
+                  for i, size in enumerate(sizes) for j in range(size)]
+        track = [(f"chunk-{i}.json", "[]") for i in range(6)]
+        for task, entries in [("detection", detect), ("tracking", track)]:
+            self.validate(task, archive_entries(entries), "passed")
+            self.validate(task, archive_entries(entries[:-1]), "inventory")
+            metadata = [("__MACOSX/folder/._ignored.json", "appledouble"),
+                        ("wrapper/.DS_Store", "mac"), ("wrapper/Thumbs.db", "win"),
+                        ("wrapper/._ignored.json", "appledouble")]
+            wrapped = [(f"wrapper/{name}", content) for name, content in entries]
+            self.validate(task, archive_entries(metadata + wrapped), "passed")
+            alias, _ = entries[0]
+            self.validate(task, archive_entries(entries + [(alias.upper(), "[]")]), "zip")
+            self.validate(task, archive_entries(entries + [("__MACOSX/../escape", "bad")]), "zip")
+            symlink = zipfile.ZipInfo("__MACOSX/link")
+            symlink.create_system = 3
+            symlink.external_attr = 0o120777 << 16
+            self.validate(task, archive_entries(entries + [(symlink, "value")]), "zip")
 
     def test_authoritative(self):
         with tempfile.TemporaryDirectory() as root:
