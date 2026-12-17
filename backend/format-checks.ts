@@ -21,7 +21,7 @@ export async function formatChecks(request: Request, env: WorkerEnv, actor: Prin
       CASE WHEN result IN ('incomplete','review') THEN 'passed' WHEN result='reference' THEN 'unavailable' WHEN result IN ('passed','unavailable') THEN result WHEN result IS NOT NULL THEN 'failed'
         WHEN lease_until > ? THEN 'processing' WHEN lease IS NOT NULL OR created < ? THEN 'unavailable'
         ELSE 'pending' END AS status
-      FROM format_check WHERE organizer=? ORDER BY created DESC LIMIT 50`).bind(now, now-300000, owner).all();
+      FROM format_check WHERE organizer=? AND archived_at IS NULL ORDER BY created DESC LIMIT 50`).bind(now, now-300000, owner).all();
     return reply({ samples: results });
   }
   if (pathname === checksPath && request.method === "POST") {
@@ -52,7 +52,7 @@ export async function formatChecks(request: Request, env: WorkerEnv, actor: Prin
   if (pathname === checksPath + "/claim" && request.method === "POST") {
     const lease = crypto.randomUUID();
     const job = await db.prepare(`UPDATE format_check SET lease=?, lease_until=? WHERE id=(
-      SELECT id FROM format_check WHERE organizer=? AND result IS NULL AND
+      SELECT id FROM format_check WHERE organizer=? AND archived_at IS NULL AND result IS NULL AND
         (lease_until IS NULL OR lease_until<=?) ORDER BY created LIMIT 1)
       AND ${activeActor} RETURNING id,task,sha256,bytes`)
       .bind(lease,now+300000,owner,now,...actorBindings(actor)).first<{id:string;task:string;sha256:string;bytes:number}>();

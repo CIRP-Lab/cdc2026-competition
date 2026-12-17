@@ -45,7 +45,8 @@ export async function organizerSubmissionList(db: D1Database, query: URLSearchPa
       COALESCE(stats.uploaded_files, 0) AS uploadedFiles, b.validation_status AS validationStatus,
       b.evaluation_status AS evaluationStatus, COALESCE(b.finalized_at, b.created_at) AS sort_at
     FROM submission_batch b JOIN team t ON t.id = b.team_id ${statsJoin}
-    WHERE b.status <> 'purged' AND b.eligibility = ? AND (? IS NULL OR b.team_id = ?)
+    WHERE b.status <> 'purged' AND b.eligibility = ?
+      AND NOT EXISTS (SELECT 1 FROM scoring_excluded_team excluded WHERE excluded.team_id = b.team_id) AND (? IS NULL OR b.team_id = ?)
       AND (? IS NULL OR b.task = ?) AND (? IS NULL OR b.validation_status = ?)
       AND (? IS NULL OR (COALESCE(b.finalized_at, b.created_at), b.id) <
         (SELECT COALESCE(finalized_at, created_at), id FROM submission_batch WHERE id = ? AND eligibility = ?))
