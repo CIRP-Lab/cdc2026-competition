@@ -168,6 +168,8 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
   return (
     <section aria-labelledby="received-heading" className="space-y-4">
       <h2 id="received-heading" className="text-xl font-semibold">Submission management</h2>
+      {list?.closesAt && <p>Finalize before <time dateTime={list.closesAt}>{formatHst(list.closesAt)}</time></p>}
+      {list?.selectLatest && <p className="hint">Refresh before exporting. Selected for scoring marks the latest finalized competition receipt per team and task. Export checkboxes are independent.</p>}
       <SampleChecks onSessionError={onSessionError} />
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <legend className="sr-only">Submission filters</legend>
@@ -223,7 +225,7 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
                   });
                 }} />}</td>
               <td className="p-3"><strong>{row.teamName}</strong><p className="hint">{taskLabels[row.task]}</p></td>
-              <td className="p-3">{row.receiptId && <><code>{row.receiptId}</code><p className="hint">{row.finalizedAt && formatHst(row.finalizedAt)}</p></>}</td>
+              <td className="p-3">{row.receiptId && <><code>{row.receiptId}</code>{!!row.selected && <p className="font-semibold">Selected for scoring</p>}<p className="hint">{row.finalizedAt && formatHst(row.finalizedAt)}</p></>}</td>
               <td className="p-3">{row.status === "received" ? row.fileCount : `${row.uploadedFiles}/${row.fileCount}`}<p className="hint">{formatBytes(row.totalBytes)}</p></td>
               <td className="p-3">{displayState(row.status)}</td>
               <td className="p-3">{displayState(row.validationStatus)}</td>
@@ -239,7 +241,7 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
       {inspection && <BatchInspection row={inspection} onClose={() => setInspection(undefined)} onSessionError={onSessionError} />}
       <section className="card space-y-3 p-5" aria-labelledby="operational-export">
         <h3 className="text-lg font-semibold" id="operational-export">Operational export</h3>
-        <p className="hint">Select finalized receipts across filters to prepare an offline export. Scoring selection is a separate organizer decision.</p>
+        <p className="hint">Select finalized receipts across filters to prepare an offline export. Preparing an export does not change scoring selection.</p>
         <label className="flex items-center gap-2"><input type="checkbox" checked={includeTest} onChange={(event) => {
           setIncludeTest(event.target.checked);
           if (!event.target.checked) setSelection((current) => Object.fromEntries(Object.entries(current).filter(([, row]) => row.eligibility === "competition")));

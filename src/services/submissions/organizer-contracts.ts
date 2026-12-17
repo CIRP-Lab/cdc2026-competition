@@ -14,6 +14,7 @@ export const validationStates = ["not_checked", "pending", "passed", "failed"] a
 export const competitionTasks = ["detection", "tracking", "prediction"] as const satisfies readonly CompetitionTask[];
 
 export interface OrganizerSubmission {
+  selected: number;
   id: string;
   teamId: string;
   teamName: string;
@@ -31,6 +32,8 @@ export interface OrganizerSubmission {
 }
 
 export interface OrganizerSubmissionList {
+  closesAt?: string | null;
+  selectLatest?: boolean;
   submissions: OrganizerSubmission[];
   next: string | null;
 }

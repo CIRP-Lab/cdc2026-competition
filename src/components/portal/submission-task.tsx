@@ -28,8 +28,8 @@ function packagingHint(task: CompetitionTask, limits: SubmissionPolicy["tasks"][
   const extensions = limits.formats.map(({ extension }) => extension);
   if (!extensions.length) return "No upload format is enabled for this task.";
   if (limits.maxFiles === 1 && extensions.length === 1) {
-    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing one JSON file per image at chunk_id/image_stem.json.";
-    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing one JSON file per chunk at chunk_id.json.";
+    if (extensions[0] === ".zip" && task === "detection") return "Upload one ZIP archive containing one JSON file per image.";
+    if (extensions[0] === ".zip" && task === "tracking") return "Upload one ZIP archive containing one JSON file per chunk.";
     if (extensions[0] === ".json" && task === "prediction") return "Upload one JSON file containing your predictions.";
   }
   return `Choose ${limits.minFiles}–${limits.maxFiles} files per batch (${extensions.join(", ")}).`;
@@ -40,9 +40,10 @@ function FileIcon({ mediaType }: { mediaType: string }) {
   return <Icon size={16} className="shrink-0 text-(--accent)" aria-hidden="true" />;
 }
 
-export function SubmissionTask({ task, number, policy, draft, acknowledged, onBatch, onFinalize, onSessionError, onRefresh }: {
+export function SubmissionTask({ task, selectedReceipt, number, policy, draft, acknowledged, onBatch, onFinalize, onSessionError, onRefresh }: {
   task: CompetitionTask;
   number: number;
+  selectedReceipt?: string;
   policy: SubmissionPolicy;
   draft?: SubmissionBatch;
   acknowledged: boolean;
@@ -205,6 +206,18 @@ export function SubmissionTask({ task, number, policy, draft, acknowledged, onBa
         <StatusChip>{limits.maxFiles === 1 ? "One file per batch" : `Up to ${limits.maxFiles} files per batch`}</StatusChip>
       </div>
       <p className="mt-3 text-sm text-(--body)">{packagingHint(task, limits)}</p>
+      <p className="hint">{limits.available ? "Open" : "Closed"} · {formatBytes(policy.maxFileBytes)} maximum per file
+        {policy.closesAt && <> · Finalize before <time dateTime={policy.closesAt}>{formatHst(policy.closesAt)}</time></>}</p>
+      {selectedReceipt && <p className="text-sm wrap-anywhere">Selected for scoring · receipt <code>{selectedReceipt}</code></p>}
+      {task === "prediction" && <div className="mt-3 space-y-2 text-sm">
+        <p>Observe 10 consecutive frames and predict fish center coordinates in pixels for the next 10. Advance one frame at a time within each chunk. Start over for each new chunk. Never use future frames to generate predictions.</p>
+        <table className="w-full max-w-md text-left">
+          <caption className="text-left">Sliding windows · 226 across six chunks</caption>
+          <thead><tr><th>Window</th><th>Observed</th><th>Predicted</th></tr></thead>
+          <tbody>{[1,2,3].map(n => <tr key={n}><th scope="row">{n}</th><td>{n}–{n+9}</td><td>{n+10}–{n+19}</td></tr>)}</tbody>
+        </table>
+      </div>}
+      <p className="hint">Check submission history below for receipts. If interrupted, refresh, reselect the same file if prompted and retry. Finalize before closing. Earlier receipts remain intact.</p>
       {incompatible && <Notice tone="warning">The upload requirements changed. Remove incompatible files and choose replacements.</Notice>}
       <div className="mt-6 grid gap-6 lg:grid-cols-12 lg:gap-8">
         <div className="space-y-3 lg:col-span-5">

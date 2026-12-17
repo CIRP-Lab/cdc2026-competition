@@ -21,6 +21,7 @@ export interface SubmissionPolicy {
   opensAt: string | null;
   closesAt: string | null;
   allowResubmissions: boolean;
+  selectLatest: boolean;
   maxFileBytes: number;
   maxBatchBytes: number;
   maxTeamBytes: number;
@@ -74,5 +75,6 @@ export interface SubmissionHistory {
 export interface TeamSubmissions extends SubmissionHistory {
   policy: SubmissionPolicy;
   syntheticOnly: boolean;
+  selectedReceipts: Partial<Record<CompetitionTask, string>>;
   drafts: SubmissionBatch[];
 }

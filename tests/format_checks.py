@@ -51,6 +51,12 @@ class SampleTests(unittest.TestCase):
                            tracks=[dict(track_id=1, frame10_bbox=dict(x=1,y=1,width=4,height=4),
                                         predicted_centers=[[4, 3]] * 10)])]
             self.validate("prediction", json.dumps(packet).encode(), "passed", **settings)
+            self.validate("prediction", b"[]", "passed", **settings)
+            self.validate("prediction", b"[]", "unavailable", **{**settings, "CDC_STRIDE":"10"})
+            for change in [dict(track_id="bad"),dict(frame10_bbox={}),dict(predicted_centers=[[1,2]]*9)]:
+                track = {**packet[0]["tracks"][0], **change}
+                self.validate("prediction", json.dumps([dict(packet[0], tracks=[track])]).encode(), "track", **settings)
+            self.validate("prediction", json.dumps(packet * 2).encode(), "window", **settings)
             self.validate("prediction", b"{}", "prediction", **settings)
             self.validate("prediction", b"[", "json", **settings)
             self.validate("prediction", b"[]", "unavailable")

@@ -39,7 +39,7 @@ export async function organizerSubmissionList(db: D1Database, query: URLSearchPa
   const { before = null, team = null, task = null, status, validation = null, eligibility } = parsed.data;
   const limit = 25;
   const { results } = await db.prepare(`WITH listing AS (
-    SELECT b.id, b.team_id AS teamId, COALESCE(b.receipt_team_name, t.display_name) AS teamName, b.eligibility, b.task,
+    SELECT b.id, EXISTS(SELECT 1 FROM selected_submission chosen WHERE chosen.id=b.id) AS selected, b.team_id AS teamId, COALESCE(b.receipt_team_name, t.display_name) AS teamName, b.eligibility, b.task,
       ${effectiveStatus} AS status, b.finalized_at AS finalizedAt, b.receipt_id AS receiptId,
       COALESCE(b.file_count, stats.file_count, 0) AS fileCount, COALESCE(b.total_bytes, stats.total_bytes, 0) AS totalBytes,
       COALESCE(stats.uploaded_files, 0) AS uploadedFiles, b.validation_status AS validationStatus,
@@ -50,7 +50,7 @@ export async function organizerSubmissionList(db: D1Database, query: URLSearchPa
       AND (? IS NULL OR (COALESCE(b.finalized_at, b.created_at), b.id) <
         (SELECT COALESCE(finalized_at, created_at), id FROM submission_batch WHERE id = ? AND eligibility = ?))
   )
-  SELECT id, teamId, teamName, eligibility, task, status, finalizedAt, receiptId, fileCount, totalBytes,
+  SELECT id, selected, teamId, teamName, eligibility, task, status, finalizedAt, receiptId, fileCount, totalBytes,
     uploadedFiles, validationStatus, evaluationStatus
   FROM listing WHERE (? = 'all' OR status = ?) ORDER BY sort_at DESC, id DESC LIMIT ?`)
     .bind(eligibility, team, team, task, task, validation, validation, before, before, eligibility, status, status, limit + 1)

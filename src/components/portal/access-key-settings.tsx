@@ -40,7 +40,7 @@ export function AccessKeySettings({ required, busy, onError, submit }: {
           <button type="button" className="btn btn-quiet" onClick={() => {
             void navigator.clipboard?.writeText(offer.key).then(() => setCopied(true), () => setCopied(false));
           }}>Copy new key</button>
-          {copied && <p role="status" className="hint">Key copied. Save it before activating.</p>}
+          {copied && <p role="status" className="hint">Key copied. Your current key still applies until you select Activate saved key and see confirmation.</p>}
           <label htmlFor="current-access-key" className="field-label">Current access key</label>
           <input id="current-access-key" name="currentKey" type="password" className="field" autoComplete="current-password"
             required minLength={32} maxLength={32} disabled={busy} />

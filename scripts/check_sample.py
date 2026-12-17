@@ -63,7 +63,7 @@ def check(task):
         args = SimpleNamespace(mode="verify", task="prediction", source=Path(os.environ["CDC_SOURCE"]),
                                dataset=Path(os.environ["CDC_DATASET"]), split=os.environ["CDC_SPLIT"],
                                stride=int(os.environ["CDC_STRIDE"]), out=base / "normalized")
-        if args.stride < 1 or args.split not in bridge.SPLITS or not args.dataset.is_absolute():
+        if args.stride != 1 or args.split not in bridge.SPLITS or not args.dataset.is_absolute():
             return "unavailable"
         args.out.mkdir()
         original = base / "original.json"

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { CreateSubmissionInput, SubmissionFileInput, SubmissionFormat, SubmissionPolicy } from "../src/services/submissions/contracts";
 import { ApiError } from "./http";
 
+export const competitionDeadline = "2026-12-18T04:00:00.000Z";
 export const clock = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 export const windowOpen = `s.enabled = 1 AND p.enabled = 1
   AND (s.opens_at IS NULL OR s.opens_at <= ${clock})
@@ -22,6 +23,7 @@ interface Settings {
   opens_at: string | null;
   closes_at: string | null;
   allow_resubmissions: number;
+  select_latest: number;
   max_file_bytes: number;
   max_batch_bytes: number;
   max_team_bytes: number;
@@ -58,7 +60,7 @@ export async function readSubmissionPolicy(db: D1Database): Promise<SubmissionPo
   const formats = formatRows.results as TaskFormat[];
   const format = ({ extension, mediaType }: SubmissionFormat) => ({ extension, mediaType });
   return {
-    opensAt: config.opens_at, closesAt: config.closes_at, allowResubmissions: !!config.allow_resubmissions,
+    opensAt: config.opens_at, closesAt: config.closes_at, allowResubmissions: !!config.allow_resubmissions, selectLatest: !!config.select_latest,
     maxFileBytes: config.max_file_bytes, maxBatchBytes: config.max_batch_bytes, maxTeamBytes: config.max_team_bytes,
     concurrentUploads: config.parallel_uploads, draftTtlSeconds: config.draft_ttl_seconds,
     tasks: Object.fromEntries((taskRows.results as PolicyTask[]).map((row) => [

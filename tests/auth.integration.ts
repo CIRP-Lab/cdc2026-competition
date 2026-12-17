@@ -857,7 +857,14 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     }
     await dbAction(async (db) => { await db.prepare("UPDATE submission_settings SET max_file_bytes = 4194304").run(); });
     await restart();
+    assert.deepEqual((await list(team)).selectedReceipts, {});
+    await dbAction(async db => { await db.prepare("UPDATE submission_settings SET select_latest=1").run(); });
     const history = await list(team);
+    for (const {submission} of receipts.values()) {
+      assert.equal(history.selectedReceipts[submission.receipt.task], submission.receipt.id);
+    }
+    assert.deepEqual((await list(testTeam)).selectedReceipts, {});
+    await dbAction(async db => { await db.prepare("UPDATE submission_settings SET select_latest=0").run(); });
     const job = (await call<PreparedExport>(`${adminSubmissions}/export`, { client: organizer, method: "POST",
       data: { exportId: randomUUID(), batchIds: [...receipts.keys()] } })).result;
     assert.equal(job.manifest.batches.length, 3);
@@ -1123,6 +1130,9 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     const offer = (await call<{ key: string; proof: string }>("/api/auth/access-key", { client, method: "POST", origin: secureOrigin })).result;
     await denied("/api/auth/change-password", "INVALID_INPUT", 400, { client, method: "POST", origin: secureOrigin,
       data: { currentPassword: key, newPassword: newPassword(), proof: offer.proof } });
+    assert.equal((await call<AccountResponse>("/api/auth/session", { client })).result.account.mustChangePassword, true);
+    await denied("/api/dataset", "PASSWORD_CHANGE_REQUIRED", 403, { client });
+    await denied("/api/submissions", "PASSWORD_CHANGE_REQUIRED", 403, { client, method: "POST", origin: secureOrigin });
     const rotation = (await call<AccountResponse>("/api/auth/change-password", { client, method: "POST", origin: secureOrigin,
       data: { currentPassword: key, newPassword: offer.key, proof: offer.proof } })).result;
     assert.equal(rotation.account.mustChangePassword, false);
@@ -1143,6 +1153,9 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
     await restart(secureOrigin, "false", "production", "enabled");
     const unlocked = (await call<OrganizerOverview>("/api/admin/submissions/overview", { client: admin })).result;
     assert.ok(!unlocked.settings.collectionLocked);
+    const { revision, taskEnabled } = unlocked.settings;
+    await denied("/api/admin/competition/settings", "INVALID_INPUT", 400, { client: admin, method: "PATCH",
+      origin: secureOrigin, data: { revision, enabled: true, taskEnabled, closesAt: null } });
     assert.equal((await call<TeamSubmissions>("/api/submissions", { client })).result.syntheticOnly, true);
     await denied("/api/team/photo", "FORBIDDEN", 403, { client, method: "PUT", origin: secureOrigin,
       image: { bytes: photos.png, type: "image/png" } });

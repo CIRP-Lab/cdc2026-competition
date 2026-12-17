@@ -7,7 +7,7 @@ import { portalTasks } from "@/content/portal";
 import { submitCopy } from "@/content/portal-copy";
 import { formatBytes } from "@/lib/format";
 import { authRequest, AuthRequestError } from "@/services/auth/client";
-import type { ReceivedSubmission, SubmissionBatch, SubmissionHistory, TeamSubmissions } from "@/services/submissions/contracts";
+import type { ReceivedSubmission, SubmissionBatch, TeamSubmissions } from "@/services/submissions/contracts";
 import type { CompetitionTask } from "@/types/portal";
 import { formatHst, SubmissionReceiptCard } from "./submission-receipts";
 import { SubmissionTask } from "./submission-task";
@@ -21,12 +21,12 @@ function mergeHistory(items: ReceivedSubmission[], extra: ReceivedSubmission[]) 
 }
 
 function HistoryList({ history, onSessionError }: {
-  history: SubmissionHistory; onSessionError: SessionError;
+  history: TeamSubmissions; onSessionError: SessionError;
 }) {
   return history.submissions.length ? (
     <ul className="space-y-3">
       {history.submissions.map((submission) => <SubmissionReceiptCard key={submission.id}
-        submission={submission} onSessionError={onSessionError} />)}
+        selected={history.selectedReceipts?.[submission.receipt.task] === submission.receipt.id} submission={submission} onSessionError={onSessionError} />)}
     </ul>
   ) : <p className="text-sm text-(--muted)">No finalized submissions yet.</p>;
 }
@@ -72,6 +72,7 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
 
   function finalized(submission: ReceivedSubmission) {
     setConfirmation(submission);
+    void load();
     setState((current) => current && ({
       ...current, submissions: mergeHistory([submission], current.submissions),
     }));
@@ -81,9 +82,9 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
     if (!state?.next || busy) return;
     setBusy(true);
     try {
-      const response = await authRequest<SubmissionHistory>(`${api}?before=${state.next}`);
+      const response = await authRequest<TeamSubmissions>(`${api}?before=${state.next}`);
       setState((current) => current && ({
-        ...current, submissions: mergeHistory(current.submissions, response.submissions), next: response.next,
+        ...current, selectedReceipts: response.selectedReceipts, submissions: mergeHistory(current.submissions, response.submissions), next: response.next,
       }));
     } catch (error) {
       if (!onSessionError(error)) setError(error instanceof AuthRequestError ? error.message : "Could not load earlier receipts.");
@@ -98,7 +99,7 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
       {state && (
         <>
           {process.env.CDC_RESOLVED_HOSTED === "true" && !Object.values(state.policy.tasks).some((task) => task.available)
-            ? <Notice tone="info">Collection is closed. Existing receipts confirm delivery only.{" "}
+            ? <Notice tone="info">Collection is closed. {state.policy.closesAt && <>Finalization deadline {formatHst(state.policy.closesAt)}. </>}Existing receipts confirm delivery only.{" "}
               <button className="link" type="button" onClick={() => void load()}>Refresh availability</button></Notice>
             : <>
           <div className="card flex flex-wrap items-start justify-between gap-4 p-5">
@@ -124,7 +125,7 @@ export function AuthenticatedSubmissions({ onSessionError }: { onSessionError: S
           <Notice tone="info">Upload files first, then finalize to get a receipt. Receipts confirm collection only. Organizers check the format and evaluate submissions offline.</Notice>
           <div className="space-y-6">
             {portalTasks.map(({ id }, index) => <SubmissionTask key={id} task={id} number={index + 1}
-              acknowledged={acknowledged && !error} policy={state.policy} draft={state.drafts.find((draft) => draft.task === id)}
+              selectedReceipt={state.selectedReceipts?.[id]} acknowledged={acknowledged && !error} policy={state.policy} draft={state.drafts.find((draft) => draft.task === id)}
               onBatch={updateDraft} onFinalize={finalized} onSessionError={onSessionError} onRefresh={() => void load()} />)}
           </div>
           </>}

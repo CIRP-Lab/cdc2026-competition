@@ -11,7 +11,7 @@ import {
   exportManifest, exportOutcomeInput, exportSelectionInput, exportStatus, prepareExport, readPreparedExport, reportExport, selectedBatches,
 } from "./organizer-exports";
 import { allowsFixtureStorage, closeSubmissionPolicy } from "./portal-environment";
-import { createInput, manifestInput, readSubmissionPolicy } from "./submission-policy";
+import { competitionDeadline, createInput, manifestInput, readSubmissionPolicy } from "./submission-policy";
 import {
   abandonDraft, batchFiles, batchView, closeExpiredDrafts, finalizeBatch, readBatch,
   removeDraftFile, saveManifest, submissionHistory, teamDrafts,
@@ -90,6 +90,13 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
   if (!collectionAccess && !["list", "overview", "settings", "read", "receipt"].includes(action.kind)) {
     throw new ApiError("SUBMISSIONS_CLOSED", actor.headers);
   }
+  // Production admits writes only with the committee deadline persisted in D1.
+  // The D1 write itself compares the server clock, including during finalization.
+  const production = env.PORTAL_ENV === "production";
+  if (production && ["create", "add", "put", "finalize"].includes(action.kind)
+    && await db.prepare("SELECT closes_at FROM submission_settings WHERE id=1").first("closes_at") !== competitionDeadline) {
+    throw new ApiError("SUBMISSIONS_CLOSED", actor.headers);
+  }
   const settingsView = (settings: Awaited<ReturnType<typeof organizerSettings>>) => collectionAccess ? settings
     : { ...settings, enabled: false, collectionLocked: true, policy: closeSubmissionPolicy(settings.policy) };
   switch (action.kind) {
@@ -98,7 +105,11 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
       return result({ ...overview, settings: settingsView(overview.settings) });
     }
     case "settings": return result(settingsView(await organizerSettings(db)));
-    case "update-settings": return result(await changeOrganizerSettings(db, actor, await body(request, settingsInput)));
+    case "update-settings": {
+      const input = await body(request, settingsInput);
+      if (production && input.closesAt !== competitionDeadline) throw new ApiError("INVALID_INPUT");
+      return result(await changeOrganizerSettings(db, actor, input));
+    }
     case "prepare-export": return result(await prepareExport(db, actor, await body(request, exportSelectionInput)));
     case "read-export": return result(await readPreparedExport(db, actor, action.id));
     case "export-status": return result(await exportStatus(db, actor, action.id));
@@ -106,12 +117,19 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
     case "manifest": return result(exportManifest(await selectedBatches(db, [action.id], true)));
     case "list": {
       const query = new URL(request.url).searchParams;
-      if (!owner) return result(await organizerSubmissionList(db, query));
+      if (!owner) {
+        const { closesAt, selectLatest } = await readSubmissionPolicy(db);
+        return result({ ...await organizerSubmissionList(db, query), closesAt, selectLatest });
+      }
       const before = query.get("before");
       if (query.size > (before === null ? 0 : 1) || (before !== null && !uuid.test(before))) throw new ApiError("INVALID_INPUT");
       const history = await submissionHistory(db, owner, null, before);
       const policy = await readSubmissionPolicy(db);
-      return result<TeamSubmissions>({ ...history, syntheticOnly: env.PORTAL_ENV !== "production" || actor.account.eligibility !== "competition", policy: collectionAccess ? policy : closeSubmissionPolicy(policy),
+      const selected = await db.prepare("SELECT task,receipt_id FROM selected_submission WHERE team_id=?")
+        .bind(owner).all<{task:string;receipt_id:string}>();
+      return result<TeamSubmissions>({ ...history,
+        selectedReceipts: Object.fromEntries(selected.results.map(row => [row.task, row.receipt_id])),
+        syntheticOnly: env.PORTAL_ENV !== "production" || actor.account.eligibility !== "competition", policy: collectionAccess ? policy : closeSubmissionPolicy(policy),
         drafts: collectionAccess ? await teamDrafts(db, owner) : [] });
     }
   }

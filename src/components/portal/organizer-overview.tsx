@@ -72,6 +72,7 @@ function CollectionSettings({ settings, onSaved, onError }: {
         const count = minFiles === maxFiles ? minFiles : `${minFiles}–${maxFiles}`;
         return `${taskLabels[task]} · ${count} ${maxFiles === 1 ? "file" : "files"} (${formats.map(({ extension }) => extension).join(", ") || "disabled"})`;
       }).join(" · ")}</p>
+      {policy.selectLatest && <p>Latest finalized competition receipt per team and task selected for scoring.</p>}
       <p className="hint">Resubmission {policy.allowResubmissions ? "allowed, with all received attempts retained" : "disabled after a received attempt"}</p>
       <dialog ref={dialog} className="tone-navy m-auto max-h-[90svh] w-[min(36rem,calc(100%-2rem))] overflow-y-auto rounded-card border border-(--line) p-6 backdrop:bg-(--overlay)"
         aria-labelledby="confirm-availability" onCancel={(event) => { if (busy) event.preventDefault(); }}>
@@ -88,7 +89,7 @@ function CollectionSettings({ settings, onSaved, onError }: {
           <label className="block space-y-1"><span className="field-label">Finalization deadline in Hawaii time</span>
             <input className="field" type="datetime-local" name="deadline" defaultValue={localDeadline} />
           </label>
-          <p className="hint">Clear the field to remove the local deadline.</p>
+          <p className="hint">The production deadline is fixed by the committee.</p>
           {error && <Notice tone="error" role="alert">{error}</Notice>}
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-quiet" type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>

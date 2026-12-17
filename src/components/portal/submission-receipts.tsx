@@ -19,8 +19,8 @@ export function transportLabel(status: SubmissionFile["transportStatus"]) {
   return "JSON syntax pending";
 }
 
-export function SubmissionReceiptCard({ submission, onSessionError }: {
-  submission: ReceivedSubmission;
+export function SubmissionReceiptCard({ submission, selected, onSessionError }: {
+  selected?: boolean; submission: ReceivedSubmission;
   onSessionError(error: unknown): boolean;
 }) {
   const { id, receipt, validationStatus, evaluationStatus } = submission;
@@ -61,6 +61,7 @@ export function SubmissionReceiptCard({ submission, onSessionError }: {
       </p>
       <div className="flex flex-wrap gap-2">
         <StatusChip variant="accent">Received</StatusChip>
+        {selected && <StatusChip variant="accent">Selected for scoring</StatusChip>}
         <StatusChip>Format validation {validationStatus.replace("_", " ")}</StatusChip>
         <StatusChip>Evaluation {evaluationStatus === "not_evaluated" ? "not started" : evaluationStatus}</StatusChip>
         {receipt.eligibility === "test" && <StatusChip>Noncompetitive test</StatusChip>}
