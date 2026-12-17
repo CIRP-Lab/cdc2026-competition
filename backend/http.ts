@@ -78,7 +78,7 @@ export function privateFile(bytes: ReadableStream, type: string, authHeaders: He
 }
 
 export async function readBytes(
-  request: Request, limit: number, tooLarge: AuthErrorCode = "INVALID_INPUT", signal?: AbortSignal,
+  request: Request, limit: number, tooLarge: AuthErrorCode = "INVALID_INPUT", signal?: AbortSignal, exactSize = false,
 ): Promise<Uint8Array> {
   if (!request.body) throw new ApiError("INVALID_INPUT");
   if (Number(request.headers.get("content-length")) > limit) throw new ApiError(tooLarge);
@@ -87,6 +87,7 @@ export async function readBytes(
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
   let size = 0;
+  const fixed = exactSize ? new Uint8Array(limit) : null;
   const chunks: Uint8Array[] = [];
   try {
     while (true) {
@@ -98,9 +99,11 @@ export async function readBytes(
         cancel();
         throw new ApiError(tooLarge);
       }
-      chunks.push(value);
+      if (fixed) fixed.set(value, size - value.byteLength);
+      else chunks.push(value);
     }
-    return Buffer.concat(chunks, size);
+    if (fixed && size !== limit) throw new ApiError("INVALID_INPUT");
+    return fixed ?? Buffer.concat(chunks, size);
   } finally {
     signal?.removeEventListener("abort", cancel);
     reader.releaseLock();

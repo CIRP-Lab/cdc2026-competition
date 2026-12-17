@@ -1,12 +1,11 @@
-import type { D1Database, R2Bucket, R2Object } from "@cloudflare/workers-types";
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { createHash } from "node:crypto";
 import { activeActor, actorBindings, type Principal } from "./authorization";
 import { ApiError, readBytes } from "./http";
 import { acceptsFile, allowedFile, clock, readSubmissionPolicy, windowOpen } from "./submission-policy";
-import { checkZipDirectory, checkZipHeader, localHeaderBytes } from "./submission-zip";
+import { checkZipDirectory, checkZipHeader } from "./submission-zip";
 import { batchFiles, editDraft, teamBytes, type BatchRow, type FileRow } from "./submissions";
 
-declare const FixedLengthStream: typeof import("@cloudflare/workers-types").FixedLengthStream;
 const syntaxCheckBytes = 256 * 1024;
 const transferTimeoutMs = 60_000;
 
@@ -45,67 +44,27 @@ async function transfer(request: Request, file: FileRow, bucket: R2Bucket, key: 
     customMetadata: { filename: encodeURIComponent(file.filename) },
   };
   const timeout = AbortSignal.timeout(transferTimeoutMs);
-  let object: R2Object | null;
-  let checksum: string;
-  let transportStatus: NonNullable<FileRow["transport_status"]>;
-
-  if (file.media_type === "application/json" && file.byte_length <= syntaxCheckBytes) {
-    const bytes = await readBytes(request, file.byte_length, "SUBMISSION_TOO_LARGE", timeout);
-    if (bytes.byteLength !== file.byte_length) throw new ApiError("INVALID_INPUT");
+  // One bounded allocation per leased transfer (at most four concurrent uploads).
+  if (file.byte_length > 8 * 1024 * 1024) throw new ApiError("SUBMISSION_TOO_LARGE");
+  const bytes = await readBytes(request, file.byte_length, "SUBMISSION_TOO_LARGE", timeout, true);
+  let transportStatus: NonNullable<FileRow["transport_status"]> = "syntax_pending";
+  if (file.media_type === "application/zip") {
+    checkZipHeader(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+  } else if (file.byte_length <= syntaxCheckBytes) {
     try {
       JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch {
       throw new ApiError("INVALID_SUBMISSION_JSON");
     }
-    checksum = createHash("sha256").update(bytes).digest("hex");
-    object = await bucket.put(key, bytes, { ...options, sha256: checksum });
     transportStatus = "json_syntax_checked";
   } else {
-    const hash = createHash("sha256");
-    const fixed = new FixedLengthStream(file.byte_length);
-    const abort = new AbortController();
-    const zipHeader = file.media_type === "application/zip" ? Buffer.alloc(localHeaderBytes) : null;
-    let jsonStarted = false;
-    let size = 0;
-    const count = new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        if (size + chunk.byteLength > file.byte_length) throw new ApiError("SUBMISSION_TOO_LARGE");
-        if (zipHeader && size < zipHeader.length) {
-          zipHeader.set(chunk.subarray(0, zipHeader.length - size), size);
-          if (size + chunk.byteLength >= zipHeader.length) checkZipHeader(zipHeader);
-        } else if (!zipHeader && !jsonStarted) {
-          // Larger JSON stays streamed. Only check for a plausible JSON value after whitespace.
-          const first = chunk.find((byte) => byte !== 32 && byte !== 10 && byte !== 13 && byte !== 9);
-          if (first !== undefined) {
-            if (!'{"[-0123456789tfn'.includes(String.fromCharCode(first))) throw new ApiError("INVALID_SUBMISSION_JSON");
-            jsonStarted = true;
-          }
-        }
-        size += chunk.byteLength;
-        hash.update(chunk);
-        controller.enqueue(chunk);
-      },
-      flush() {
-        if (size !== file.byte_length) throw new ApiError("INVALID_INPUT");
-        if (zipHeader && size < zipHeader.length) throw new ApiError("INVALID_SUBMISSION_ZIP");
-        if (!zipHeader && !jsonStarted) throw new ApiError("INVALID_SUBMISSION_JSON");
-      },
-    });
-    const pump = request.body.pipeThrough(count).pipeTo(fixed.writable as WritableStream, {
-      signal: AbortSignal.any([timeout, abort.signal]),
-    });
-    const put = bucket.put(key, fixed.readable, options).catch((error) => {
-      abort.abort();
-      throw error;
-    });
-    const [pumped, stored] = await Promise.allSettled([pump, put]);
-    if (pumped.status === "rejected" && pumped.reason instanceof ApiError) throw pumped.reason;
-    if (pumped.status === "rejected" || stored.status === "rejected") throw new ApiError("SUBMISSION_UNAVAILABLE");
-    object = stored.value;
-    checksum = hash.digest("hex");
-    transportStatus = "syntax_pending";
+    const first = bytes.find((byte) => byte !== 32 && byte !== 10 && byte !== 13 && byte !== 9);
+    if (first === undefined || !'{"[-0123456789tfn'.includes(String.fromCharCode(first))) {
+      throw new ApiError("INVALID_SUBMISSION_JSON");
+    }
   }
-
+  const checksum = createHash("sha256").update(bytes).digest("hex");
+  const object = await bucket.put(key, bytes, { ...options, sha256: checksum });
   if (!object || object.size !== file.byte_length) throw new ApiError("SUBMISSION_UNAVAILABLE");
   return { object, checksum, transportStatus };
 }

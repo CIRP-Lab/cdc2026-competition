@@ -17,23 +17,25 @@ export async function submissionBytes(bucket: R2Bucket, file: FileRow) {
 
 export async function downloadSubmission(bucket: R2Bucket, file: FileRow, headers: Headers) {
   const object = await submissionBytes(bucket, file);
-  const hash = createHash("sha256");
-  let length = 0;
-  let last: Uint8Array | undefined;
-  // Keep the last chunk back so a failed check interrupts the download before it delivers the full file.
-  const verified = (object.body as ReadableStream<Uint8Array>).pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      length += chunk.byteLength;
-      if (length > file.byte_length) throw new Error("Stored file size changed");
-      hash.update(chunk);
-      if (last) controller.enqueue(last);
-      last = chunk;
-    },
-    flush(controller) {
-      if (length !== file.byte_length || hash.digest("hex") !== file.sha256) throw new Error("Stored file integrity check failed");
-      if (last) controller.enqueue(last);
-    },
-  }));
+  // R2 validates SHA-256 on PUT. Older streamed objects need a local digest.
+  const stored = object.checksums.toJSON().sha256;
+  let verified = object.body as ReadableStream;
+  if (stored) {
+    if (stored !== file.sha256) {
+      await object.body.cancel();
+      throw new ApiError("SUBMISSION_OBJECT_INVALID");
+    }
+  } else {
+    if (object.size > 8 * 1024 * 1024) {
+      await object.body.cancel();
+      throw new ApiError("SUBMISSION_OBJECT_INVALID");
+    }
+    const bytes = await object.arrayBuffer();
+    if (bytes.byteLength !== file.byte_length || createHash("sha256").update(new Uint8Array(bytes)).digest("hex") !== file.sha256) {
+      throw new ApiError("SUBMISSION_OBJECT_INVALID");
+    }
+    verified = new Response(bytes).body!;
+  }
   return privateFile(verified, "application/octet-stream", headers, file.filename, file.sha256 ?? undefined);
 }
 
