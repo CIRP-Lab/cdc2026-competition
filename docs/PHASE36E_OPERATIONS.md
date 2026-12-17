@@ -79,3 +79,9 @@ Staging Paid rehearsal finalized four near-limit predictions in 5.275 seconds an
 Passed lint, typecheck, 24 unit tests, 18 public and 13 demo browser tests, seven portal integration checks, dataset regression, four Python test groups, portal build and production dry run. The runner's evaluator is pinned to 74c5313e. Confirm the authorized actual validation and test reference paths on the owner machine before using either. Local synthetic checks did not use evaluation data.
 
 Estimated competition-only Worker usage is well below the Paid inclusion of ten million requests and 30 million CPU milliseconds per month. As a planning bound, 10,000 requests at 70 ms average would use 700,000 CPU milliseconds. Four teams at 64 MiB each account for up to 256 MiB of portal-tracked submission bytes before separate samples, datasets and other account activity. Expect the $5/month Workers subscription plus any separately metered account-wide R2, D1 and observation usage. See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+
+## Temporary production acceptance account
+
+The `team-review` login uses the same competition-team access and upload controls as the four official teams. Migration `0012_review_scoring_exclusion.sql` excludes its receipts from the scoring selection view and rejects organizer bundle creation if any review receipt is included. This holds even with the test-export option enabled and after account deactivation. Review receipts can still be inspected individually for acceptance testing. Use the selected official receipts and standard organizer bundle for judging.
+
+During organizer-controlled acceptance, use synthetic fixtures for uploads. Locate the `team-review` login in **Account management** and choose **Deactivate** when testing is complete. This revokes that account's sessions and preserves the receipts and scoring exclusion. The deployment uses the existing Worker and adds only a database migration.
