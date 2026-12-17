@@ -37,11 +37,11 @@ Enter the key at the hidden prompt. No key belongs in a command line, environmen
 
 1. On the same portal sign in as the same organizer. Choose **Submissions → Preliminary format checks**. Pick the task, attach one sample up to 8 MiB and select **Check sample**. No participant login or official receipt is needed.
 2. Pending and processing update automatically while the panel is visible. After a long delay start the runner and click **Refresh checks**. A queued unavailable job can still be claimed. For a completed unavailable job, fix the environment and submit another copy. The list shows your latest 50 checks.
-3. Review the result against the sample hash. Detection expects chunk/image_stem.json containing an array of boxes. Tracking expects chunk.json containing an array of records with image, integer track_id and bbox. Boxes require finite x, y, width and height. These are structure checks only. They do not certify completeness, actual frame identity, pixel bounds or scores.
+3. Review the result against the sample hash. Detection expects 340 files at `<chunk_id>/<image_stem>.json` with counts 75, 72, 43, 46, 31 and 73. Tracking expects six files at `<chunk_id>.json` with `image`, integer `track_id` and `bbox`. Boxes require finite x, y, width and height. With the authorized reference manifest, the runner also checks the archive filename inventory against that split. Structural checks cannot verify pixel bounds or scores.
 4. Prediction uses the pinned prediction_format.py through Phase 2C.1 verify mode. No scorer is invoked. An unavailable result is inconclusive. Original bytes persist in the private preliminary prefix. Normalized output is temporary. The portal receives only a fixed diagnostic code. File names are visible to the submitting organizer, so avoid identifying or confidential names.
 5. Test real samples personally only after sample storage is authorized. Close coding agents, screen sharing and recording before selecting any actual file. Never select a dataset, annotation package or answer file for upload. Keep the reference path exclusively on the operator machine. Confirm the approved split, stride and package version privately with each review. Keep actual submissions and exported bundles outside Git and synced directories.
 
-The adapter limits archives to 10,000 entries, 32 MiB per member, 128 MiB expanded and a 200-fold compression ratio. It checks paths, special entries, collisions, CRCs and DEFLATE boundaries before accepting extracted content. Each child gets a restricted environment, no portal key, CPU/file limits and a wall timeout. The runner needs portal connectivity. Process limits alone do not provide a network sandbox. Use a restricted host or VM to isolate untrusted data and apply a hard memory ceiling on macOS.
+The submission extractor limits archives to 10,000 entries, 32 MiB per member, 128 MiB expanded and a 200-fold compression ratio. It checks paths, special entries, collisions, CRCs and DEFLATE boundaries before accepting extracted content. Each child gets a restricted environment, no portal key, CPU/file limits and a wall timeout. The runner needs portal connectivity. Process limits alone do not provide a network sandbox. Use a restricted host or VM to isolate untrusted data and apply a hard memory ceiling on macOS.
 
 ## Collect and retrieve
 
@@ -77,7 +77,7 @@ Run the staging runner command above. Expect a pass, then submit malformed JSON 
 
 ## Production activation checklist
 
-1. Obtain owner approval for the deployment and private sample storage. Confirm the permitted sample scope and retention, including R2 originals, D1 metadata and operator copies. This release does not automatically delete samples. Confirm task formats with Lukas, prediction reference settings, expected sizes, opening time and resubmission rules. The finalization deadline is fixed above.
+1. Confirm the production authorization and private sample storage policy. Confirm the permitted sample scope and retention, including R2 originals, D1 metadata and operator copies. This release does not automatically delete samples. Confirm task formats with Lukas, prediction reference settings, expected sizes, opening time and resubmission rules. The finalization deadline is fixed above.
 2. Follow the private operating manual using the tested source revision. Archive the approved commit into a fresh temporary directory outside sync, install dependencies, run lint, typecheck, unit, authentication, dataset and Python tests, build the portal and verify the asset inventory. Keep all credentials, research data, private adapter files and CLI exports outside the build.
 3. Reconfirm the account, deployed version and rollback target. Preserve AUTH_SECRET, exact production origin, private SUBMISSIONS and PHOTOS bindings and separate DATASETS binding. Verify D1 is production and enabled=0. Check public bucket URLs and domains remain disabled. Record a D1 recovery point. No billing or photo changes are needed.
 4. Set cfg to the reviewed private Worker configuration in the temporary build. Check pending migrations and a deployment dry run. Expect only 0009_format_checks.sql and 0010_receipt_selection.sql against the eight-migration baseline. With authorization apply both once, initialize the closed policy, verify the returned row, then deploy the portal with SUBMISSION_ACCESS absent. Collection remains locked. These add the preliminary queue, index, default-off selection flag and receipt view.
@@ -94,7 +94,7 @@ npx wrangler deploy --config "$cfg"
 ```
 
 5. Confirm production authentication, existing dataset availability and closed submissions without changing any release or credentials. Test the preliminary panel with an invented sample. Check that sample activity does not affect the receipt list. Review the dashboard with the owner.
-6. Before collection, check the 8 MiB limit and obtain the resubmission decision. Only if approved, set allow_resubmissions=1 and select_latest=1 together with a fresh revision while enabled=0. The existing submission_settings row id=1 holds allow_resubmissions (0 or 1), max_file_bytes (up to 8388608), max_batch_bytes, max_team_bytes, parallel_uploads, draft_ttl_seconds and opens_at (null or canonical UTC with milliseconds). Apply only approved values while closed, reread the row and check existing drafts. Warn teams if a policy change affects finalization. The Worker and D1 both enforce limits.
+6. Before collection, check the 8 MiB limit. Resubmissions are confirmed. Set allow_resubmissions=1 while enabled=0 as part of authorized activation. Set select_latest=1 only after the organizers confirm latest finalized per task is the official selection rule. Both updates use a fresh revision. The existing submission_settings row id=1 holds allow_resubmissions (0 or 1), max_file_bytes (up to 8388608), max_batch_bytes, max_team_bytes, parallel_uploads, draft_ttl_seconds and opens_at (null or canonical UTC with milliseconds). Apply only approved values while closed, reread the row and check existing drafts. Warn teams if a policy change affects finalization. The Worker and D1 both enforce limits.
 7. With separate authorization, keep D1 enabled=0 and add the string SUBMISSION_ACCESS set to enabled under vars in the reviewed production configuration. Dry-run and deploy that configuration. Keep the variable in future reviewed configurations while collection or export is needed. The standard configuration generator omits this opt-in. Recheck closed state, then use **Organizer dashboard → Submission availability → Edit availability** to select tasks and enter the approved finalization deadline in Hawaii time. Verify the saved UTC value. Enable collection only when authorized, using **Apply availability change**. Confirm availability with a team without collecting a participant key.
 8. Check receipt integrity, private retrieval and a complete export. Watch Worker errors, timeouts, queue state, quota and storage. To close normally disable collection in the dashboard. Existing originals and exports remain available with the Worker opt-in. Confirm a new submission and finalization are blocked. For emergency closure use the authorized D1 command below and verify enabled=0. Restarting a receipt export does not reopen collection.
 
@@ -104,3 +104,25 @@ npx wrangler d1 execute DB --config "$cfg" --remote --command "SELECT enabled,op
 ```
 
 9. For rollback, close first. Restore the last verified Worker and static portal assets with the original bindings, keep all receipts, D1 tables and R2 objects, and recheck authentication and released dataset access. Avoid wholesale D1 restoration over newer receipts or participant updates. The previous Worker locks export access. Reconcile before reopening.
+
+
+## Prepare evaluator directories from verified exports
+
+After verifying checksums, keep original ZIPs read-only and extract each selected detection or tracking original to its own new output directory outside sync. Use the same extractor as preliminary verification.
+
+```sh
+umask 077
+scratch=$(mktemp -d /private/tmp/cdc-evaluator.XXXXXXXX)
+"$CDC_PYTHON" -I -B scripts/safe_submission_zip.py detection "$DETECTION_ZIP" "$scratch/detection"
+"$CDC_PYTHON" -I -B scripts/safe_submission_zip.py tracking "$TRACKING_ZIP" "$scratch/tracking"
+```
+
+Set DETECTION_ZIP and TRACKING_ZIP privately to the verified export paths. Pass the resulting folders to the authorized evaluation procedure only when official evaluation is approved. Keep prediction JSON intact. The extractor ignores recognized desktop metadata and removes one unambiguous enclosing folder. It preserves JSON bytes and names, rejects unsafe entries and enforces expansion limits. Discard the scratch directory if extraction fails.
+
+## Emergency submission operations
+
+- Interrupted transfer or response loss. Refresh history before retrying. If no receipt appears, reopen the existing draft, reselect the same source file, retry upload and finalize. Preserve the prior receipt. Send the organizer the task, error and timestamp without an access key.
+- Suspension. Turn off collection under **Organizer dashboard → Submission availability**. If the dashboard is unavailable, use the D1 closure command above. Verify new drafts and finalization are blocked. With the Worker opt-in still enabled, use the export tool to retrieve finalized receipts.
+- Worker rollback. With collection disabled, restore the recorded known-good Worker version and asset bundle. Leave the additive migration, D1 rows and R2 originals intact. Older deployments may hide export controls. Recover by deploying a known-good version that supports exports with D1 closed. A database Time Travel restore can discard later receipts and is a separate incident decision.
+- Uploads above 8 MiB. Obtain the actual serialized size and confirm the submission is legitimate. Raise the D1 constraint, upload/download, sample, and extractor caps together with a reviewed migration and repeat the staging tests. Workers billing alone does not change the portal cap.
+- Emergency private collection. Obtain organizer approval for the alternate channel and cutoff policy. Provide only the affected teams a private, access-controlled upload location. Record team, task, server receipt time, original filename, byte count and SHA-256 privately. Confirm receipt to the team, preserve all originals and reconcile with existing portal history. Keep alternate receipts separate until the committee decides how to apply its selection policy.
