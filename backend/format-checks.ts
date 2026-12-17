@@ -17,8 +17,8 @@ export async function formatChecks(request: Request, env: WorkerEnv, actor: Prin
   const db = env.DB, bucket = env.SUBMISSIONS, owner = actor.account.id, now = Date.now();
   const reply = (value: unknown) => json(value, actor.headers);
   if (pathname === checksPath && request.method === "GET") {
-    const { results } = await db.prepare(`SELECT id, task, filename, created, sha256, result,
-      CASE WHEN result IN ('passed','unavailable') THEN result WHEN result IS NOT NULL THEN 'failed'
+    const { results } = await db.prepare(`SELECT id, team_id AS teamId, task, filename, created, sha256, result,
+      CASE WHEN result IN ('incomplete','review') THEN 'passed' WHEN result='reference' THEN 'unavailable' WHEN result IN ('passed','unavailable') THEN result WHEN result IS NOT NULL THEN 'failed'
         WHEN lease_until > ? THEN 'processing' WHEN lease IS NOT NULL OR created < ? THEN 'unavailable'
         ELSE 'pending' END AS status
       FROM format_check WHERE organizer=? ORDER BY created DESC LIMIT 50`).bind(now, now-300000, owner).all();
@@ -35,13 +35,17 @@ export async function formatChecks(request: Request, env: WorkerEnv, actor: Prin
     if (!task.success || filename.length > 160 || !/^[\p{L}\p{N}][\p{L}\p{N} ._()-]*$/u.test(filename)
         || !filename.toLowerCase().endsWith(task.data === "prediction" ? ".json" : ".zip"))
       throw new ApiError("UNSUPPORTED_SUBMISSION_FILE");
+    const teamId = request.headers.get("X-Team-ID") || null;
+    if (teamId && (!z.uuid().safeParse(teamId).success || !await db.prepare("SELECT 1 FROM team WHERE id=?").bind(teamId).first())) {
+      throw new ApiError("INVALID_INPUT");
+    }
     const id = crypto.randomUUID(), data = await request.arrayBuffer();
     if (data.byteLength !== size) throw new ApiError("SUBMISSION_INCOMPLETE");
     const digest = await crypto.subtle.digest("SHA-256", data);
     await bucket.put(key(id), data, { sha256: digest });
-    const row = await db.prepare(`INSERT INTO format_check(id,organizer,task,filename,bytes,sha256,created)
-      SELECT ?,?,?,?,?,?,? WHERE ${activeActor} RETURNING id`)
-      .bind(id,owner,task.data,filename,size,hex(digest),now,...actorBindings(actor)).first();
+    const row = await db.prepare(`INSERT INTO format_check(id,organizer,task,filename,bytes,sha256,created,team_id)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${activeActor} RETURNING id`)
+      .bind(id,owner,task.data,filename,size,hex(digest),now,teamId,...actorBindings(actor)).first();
     if (!row) { await bucket.delete(key(id)); throw new ApiError("FORBIDDEN"); }
     return reply(row);
   }

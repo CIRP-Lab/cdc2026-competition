@@ -8,7 +8,7 @@ export async function authRequest<T>(
   path: string, options: {
     method?: "POST" | "PATCH" | "PUT" | "DELETE";
     body?: unknown;
-    sample?: { task: string; file: File };
+    sample?: { task: string; file: File; teamId?: string };
     photo?: { file: File; mediaType: string; extension: string };
     signal?: AbortSignal;
   } = {},
@@ -21,7 +21,7 @@ export async function authRequest<T>(
       signal: options.signal,
       ...(options.sample ? {
         headers: { "Content-Type": "application/octet-stream", "X-Task": options.sample.task,
-          "X-Filename": encodeURIComponent(options.sample.file.name) },
+          "X-Team-ID": options.sample.teamId ?? "", "X-Filename": encodeURIComponent(options.sample.file.name) },
         body: options.sample.file,
       } : options.photo ? {
         headers: { "Content-Type": options.photo.mediaType, "X-Photo-Extension": options.photo.extension },

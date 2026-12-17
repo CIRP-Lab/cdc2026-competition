@@ -38,7 +38,7 @@ class SampleTests(unittest.TestCase):
         self.validate("detection", archive("sample/001.json", json.dumps([box])), "inventory")
         self.validate("tracking", archive("sample.json", json.dumps([dict(image="001.png", track_id=1, bbox=box)])), "inventory")
         self.validate("tracking", archive("sample.json", "[{}]"), "tracking")
-        self.validate("detection", archive("sample/001.json", "[{}]"), "box")
+        self.validate("detection", archive("sample/001.json", "[{}]"), "inventory")
         self.validate("detection", archive("sample/001.json", "{}"), "list")
         self.validate("detection", archive("extra/sample/001.json", "[]"), "inventory")
         self.validate("tracking", archive("sample.json", "["), "json")
@@ -77,7 +77,7 @@ class SampleTests(unittest.TestCase):
                            tracks=[dict(track_id=1, frame10_bbox=dict(x=1,y=1,width=4,height=4),
                                         predicted_centers=[[4, 3]] * 10)])]
             self.validate("prediction", json.dumps(packet).encode(), "passed", **settings)
-            self.validate("prediction", b"[]", "passed", **settings)
+            self.validate("prediction", b"[]", "incomplete", **settings)
             self.validate("prediction", b"[]", "unavailable", **{**settings, "CDC_STRIDE":"10"})
             for change in [dict(track_id="bad"),dict(frame10_bbox={}),dict(predicted_centers=[[1,2]]*9)]:
                 track = {**packet[0]["tracks"][0], **change}

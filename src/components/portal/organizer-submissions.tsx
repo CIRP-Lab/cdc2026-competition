@@ -170,7 +170,7 @@ export function OrganizerSubmissions({ onSessionError }: { onSessionError: Sessi
       <h2 id="received-heading" className="text-xl font-semibold">Submission management</h2>
       {list?.closesAt && <p>Finalize before <time dateTime={list.closesAt}>{formatHst(list.closesAt)}</time></p>}
       {list?.selectLatest && <p className="hint">Refresh before exporting. Selected for scoring marks the latest finalized competition receipt per team and task. Export checkboxes are independent.</p>}
-      <SampleChecks onSessionError={onSessionError} />
+      <SampleChecks teams={teams} onSessionError={onSessionError} />
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <legend className="sr-only">Submission filters</legend>
         <div><label className="field-label" htmlFor="filter-eligibility">Team eligibility</label>

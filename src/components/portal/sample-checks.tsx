@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { authRequest, AuthRequestError } from "@/services/auth/client";
 import { checksPath, feedback, sampleLimit, type Sample } from "@/services/submissions/checks";
 
-export function SampleChecks({ onSessionError }: { onSessionError(error: unknown): boolean }) {
+import type { TeamSummary } from "@/services/profile/contracts";
+
+export function SampleChecks({ teams, onSessionError }: { teams: TeamSummary[]; onSessionError(error: unknown): boolean }) {
+  const [teamId, setTeamId] = useState("");
   const [task, setTask] = useState("detection");
   const [rows, setRows] = useState<Sample[]>([]);
   const [error, setError] = useState("");
@@ -38,7 +41,7 @@ export function SampleChecks({ onSessionError }: { onSessionError(error: unknown
     setBusy(true);
     setError("");
     try {
-      await authRequest(checksPath, { method: "POST", sample: { task, file } });
+      await authRequest(checksPath, { method: "POST", sample: { task, file, teamId } });
       form.reset();
       await refresh();
     } catch (e) {
@@ -49,6 +52,10 @@ export function SampleChecks({ onSessionError }: { onSessionError(error: unknown
     <h3 id="sample-title" className="text-lg font-semibold">Preliminary format checks</h3>
     <p className="hint">Private samples only. No competition receipt or score. Start the local runner with your organizer account. Uploads are retained separately.</p>
     <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); void submit(e.currentTarget); }}>
+      <label>Team<select className="field" disabled={busy} value={teamId} onChange={e => setTeamId(e.target.value)}>
+        <option value="">Unassigned sample</option>
+        {teams.map(team => <option key={team.id} value={team.id}>{team.displayName}</option>)}
+      </select></label>
       <label>Task<select className="field" disabled={busy} value={task} onChange={e => setTask(e.target.value)}>
         <option value="detection">Detection ZIP · structure</option>
         <option value="tracking">Tracking ZIP · structure</option>
@@ -60,10 +67,11 @@ export function SampleChecks({ onSessionError }: { onSessionError(error: unknown
     <button className="btn btn-quiet" onClick={() => { setError(""); void refresh(); }}>Refresh checks</button>
     {error && <p role="alert">{error}</p>}
     <ul aria-live="polite" className="space-y-3">{rows.map(row => <li key={row.id} className="wrap-anywhere">
-      <strong>{row.filename}</strong> · {row.task} · {row.task === "prediction" ? "authoritative formatter" : "structural only"} · {new Date(row.created).toLocaleString()}
+      <strong>{row.filename}</strong> · {teams.find(team => team.id === row.teamId)?.displayName ?? "Unassigned sample"} · {row.task} · {row.task === "prediction" ? "authoritative formatter" : "structural only"} · {new Date(row.created).toLocaleString()}
       <p>{row.status === "unavailable" ? "Verification unavailable" : row.status}
         {row.status === "unavailable" && !row.result && " — Start the runner and refresh. The job is still queued."}
         {row.result && row.result !== "passed" && " — " + feedback[row.result]}</p>
+      {row.result && <details><summary>Feedback to copy</summary><p>{feedback[row.result]}</p></details>}
       <details><summary>Sample SHA-256</summary><code>{row.sha256}</code></details>
     </li>)}</ul>
   </section>;

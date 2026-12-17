@@ -24,6 +24,19 @@ def valid_box(box):
             and all(math.isfinite(v) for v in (x+w, y+h, w*h)) and w*h > 0)
 
 
+def reference_chunks():
+    reference = os.environ.get("CDC_DATASET")
+    split = os.environ.get("CDC_SPLIT")
+    if not reference or split not in bridge.SPLITS or not Path(reference).is_absolute():
+        return None
+    try:
+        with (Path(reference) / "manifest.json").open("rb") as manifest:
+            chunks = [c for c in bridge.parse(manifest.read(safe_zip.MAX_UPLOAD + 1))["chunks"] if c["split"] == split]
+        return chunks or None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def structural(task, data, root):
     depth = 2 if task == "detection" else 1
     try:
@@ -31,6 +44,8 @@ def structural(task, data, root):
     except safe_zip.InvalidArchive:
         return "zip"
     paths = set()
+    images_by_chunk = {}
+    advisory = False
     for file in root.rglob("*.json"):
         if file.is_dir():
             continue
@@ -41,32 +56,39 @@ def structural(task, data, root):
         records = bridge.parse(file.read_bytes())
         if not isinstance(records, list):
             return "list"
+        seen_tracks = set()
+        images = set()
         for record in records:
             if task == "tracking":
                 if (not isinstance(record, dict) or type(record.get("track_id")) is not int
                         or not isinstance(record.get("image"), str) or not record["image"].strip()):
                     return "tracking"
+                image = record["image"]
+                track = image, record["track_id"]
+                advisory |= track in seen_tracks
+                seen_tracks.add(track)
+                images.add(image)
                 record = record.get("bbox")
             if not valid_box(record):
-                return "box"
-    counts = sorted(Counter(path.parts[0] for path in paths).values())
-    if task == "detection" and counts != [31, 43, 46, 72, 73, 75] or task == "tracking" and len(paths) != 6:
-        return "inventory"
-    reference = os.environ.get("CDC_DATASET")
-    split = os.environ.get("CDC_SPLIT")
-    if reference and split:
-        # Compare only against the local manifest, never labels or images.
-        with (Path(reference) / "manifest.json").open("rb") as manifest:
-            chunks = [c for c in bridge.parse(manifest.read(safe_zip.MAX_UPLOAD + 1))["chunks"] if c["split"] == split]
-        if sorted(len(c["frames"]) for c in chunks) != [31, 43, 46, 72, 73, 75]:
-            return "unavailable"
+                advisory = True
+        images_by_chunk[path.stem] = images
+    chunks = reference_chunks()
+    if chunks is None and (os.environ.get("CDC_DATASET") or os.environ.get("CDC_SPLIT")):
+        return "reference"
+    if chunks:
         if task == "detection":
             expected = {Path(c["chunk_id"], Path(f["image"]).stem + ".json") for c in chunks for f in c["frames"]}
         else:
             expected = {Path(c["chunk_id"] + ".json") for c in chunks}
         if paths != expected:
             return "filenames"
-    return "passed"
+        if task == "tracking" and any(images_by_chunk[c["chunk_id"]] - {f["image"] for f in c["frames"]} for c in chunks):
+            return "image"
+    else:
+        counts = sorted(Counter(path.parts[0] for path in paths).values())
+        if task == "detection" and counts != [31, 43, 46, 72, 73, 75] or task == "tracking" and len(paths) != 6:
+            return "inventory"
+    return "review" if advisory else "passed"
 
 
 def check(task):
@@ -88,16 +110,25 @@ def check(task):
                                stride=int(os.environ["CDC_STRIDE"]), out=base / "normalized")
         if args.stride != 1 or args.split not in bridge.SPLITS or not args.dataset.is_absolute():
             return "unavailable"
+        chunks = reference_chunks()
+        if not chunks:
+            return "reference"
         args.out.mkdir()
         original = base / "original.json"
         original.write_bytes(data)
         try:
             result = bridge.invoke(args, base, original, {})
-            return "passed" if result == "format_verified" else "unavailable"
+            if result != "format_verified":
+                return "unavailable"
+            accepted = bridge.parse((args.out / "formatted.json").read_bytes())["predictions"]
+            expected = sum(max(0, len(chunk["frames"]) - 19) for chunk in chunks)
+            return "incomplete" if len(accepted) < expected else "passed"
         except bridge.Failure as error:
             if error.status != "structural_rejection":
                 return "unavailable"
-            if error.code in ("observed_frames", "future_frames", "unknown_window", "duplicate_window"):
+            if error.code == "unknown_window":
+                return "reference_window"
+            if error.code in ("observed_frames", "future_frames", "duplicate_window"):
                 return "window"
             if error.code in ("track_fields", "track_id", "frame10_bbox", "trajectory_length", "centerpoint", "tracks"):
                 return "track"

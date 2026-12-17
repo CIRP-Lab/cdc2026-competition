@@ -2,6 +2,11 @@ export const checksPath = "/api/admin/format-checks";
 export const sampleLimit = 8 * 1024 * 1024;
 export const feedback = {
   passed: "Passed",
+  incomplete: "Valid prediction format with omitted windows. Compare coverage against the configured validation split.",
+  review: "Readable archive. Review invalid boxes or repeated track IDs for the same image before evaluation.",
+  reference: "Local reference manifest or split is unavailable. Check the runner settings.",
+  reference_window: "Unknown window for this reference. Check the split, chunk ID and observed frame sequence.",
+  image: "A tracking record references an image outside its named chunk.",
   unavailable: "Verification unavailable. Check the runner, local reference package and settings, then retry.",
   zip: "Use an intact ZIP with only JSON files, safe unique paths and no links. Check the expansion limits.",
   layout: "Detection needs chunk/image_stem.json. Tracking needs chunk.json. One enclosing folder is allowed.",
@@ -17,7 +22,7 @@ export const feedback = {
 };
 export type CheckCode = keyof typeof feedback;
 export interface Sample {
-  id: string; task: string; filename: string; created: number; sha256: string;
+  id: string; teamId?: string | null; task: string; filename: string; created: number; sha256: string;
   status: "pending" | "processing" | "passed" | "failed" | "unavailable";
   result: CheckCode | null;
 }
