@@ -82,7 +82,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   const issued = new Map<string, string>();
   async function call<T>(path: string, options: {
     client?: Client; method?: "POST" | "PATCH" | "PUT" | "DELETE"; data?: unknown; origin?: string; status?: number;
-    sample?: string;
+    sample?: string; checksum?: string;
     upload?: { bytes: Buffer | ReadableStream<Uint8Array>; type?: string };
     image?: { bytes: Buffer; type: string; extension?: string };
   } = {}) {
@@ -94,6 +94,7 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       headers.set("X-Task", "prediction");
       headers.set("X-Filename", options.sample);
     }
+    if (options.checksum) headers.set("X-Content-SHA256", options.checksum);
     if (options.upload) headers.set("Content-Type", options.upload.type ?? "application/json");
     if (options.image) {
       headers.set("Content-Type", options.image.type);
@@ -843,7 +844,13 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
       });
       const mediaType = task === "prediction" ? prediction.mediaType : zip;
       const draft = await draftFor(team, task, [{ filename, byteLength: bytes.length, mediaType }]);
-      const uploaded = (await call<{ batch: SubmissionBatch }>(filePath(draft, 0), uploadOptions(team, bytes, mediaType))).result.batch;
+      const options = uploadOptions(team, bytes, mediaType);
+      if (task === "tracking") {
+        await denied(filePath(draft, 0), "SUBMISSION_UNAVAILABLE", 503, { ...options, checksum: "0".repeat(64) });
+        await denied(pathTo(draft) + "/finalize", "SUBMISSION_INCOMPLETE", 409, { client: team, method: "POST" });
+      }
+      const uploaded = (await call<{ batch: SubmissionBatch }>(filePath(draft, 0),
+        { ...options, checksum: createHash("sha256").update(bytes).digest("hex") })).result.batch;
       assert.equal(uploaded.status, "ready");
       assert.equal(uploaded.files[0].transportStatus, task === "prediction" ? "json_syntax_checked" : "zip_signature_checked");
       const submission = await finalize(team, draft);

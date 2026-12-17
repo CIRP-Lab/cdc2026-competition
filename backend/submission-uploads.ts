@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { activeActor, actorBindings, type Principal } from "./authorization";
 import { ApiError, readBytes } from "./http";
 import { acceptsFile, allowedFile, clock, readSubmissionPolicy, windowOpen } from "./submission-policy";
-import { checkZipDirectory, checkZipHeader } from "./submission-zip";
+import { checkZipDirectory, checkZipHeader, localHeaderBytes } from "./submission-zip";
 import { batchFiles, editDraft, teamBytes, type BatchRow, type FileRow } from "./submissions";
 
 const syntaxCheckBytes = 256 * 1024;
@@ -30,6 +30,31 @@ export async function cleanSubmissionObjects(db: D1Database, bucket: R2Bucket, t
   }
 }
 
+function jsonStarted(bytes: Uint8Array) {
+  const first = bytes.find((byte) => byte !== 32 && byte !== 10 && byte !== 13 && byte !== 9);
+  if (first === undefined) return false;
+  if (!'{"[-0123456789tfn'.includes(String.fromCharCode(first))) throw new ApiError("INVALID_SUBMISSION_JSON");
+  return true;
+}
+
+// Check the stored prefix before attaching the object. Leading JSON whitespace may span chunks.
+async function checkPrefix(bucket: R2Bucket, key: string, etag: string, zip: boolean) {
+  const result = await bucket.get(key, { onlyIf: { etagMatches: etag },
+    ...(zip ? { range: { offset: 0, length: localHeaderBytes } } : {}) });
+  if (!result || !("body" in result)) throw new ApiError("SUBMISSION_UNAVAILABLE");
+  if (zip) return checkZipHeader(Buffer.from(await result.arrayBuffer()));
+  const reader = result.body.getReader();
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) throw new ApiError("INVALID_SUBMISSION_JSON");
+      if (jsonStarted(chunk.value)) return;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 async function transfer(request: Request, file: FileRow, bucket: R2Bucket, key: string) {
   const mediaType = request.headers.get("content-type")?.toLowerCase().trim();
   const contentLength = request.headers.get("content-length");
@@ -44,8 +69,22 @@ async function transfer(request: Request, file: FileRow, bucket: R2Bucket, key: 
     customMetadata: { filename: encodeURIComponent(file.filename) },
   };
   const timeout = AbortSignal.timeout(transferTimeoutMs);
-  // One bounded allocation per leased transfer (at most four concurrent uploads).
+  // The HTTP length must match the already bounded draft. R2 verifies the browser digest.
   if (file.byte_length > 8 * 1024 * 1024) throw new ApiError("SUBMISSION_TOO_LARGE");
+  const expected = request.headers.get("X-Content-SHA256");
+  if (expected && contentLength && file.byte_length > syntaxCheckBytes) {
+    if (!/^[a-f0-9]{64}$/.test(expected)) throw new ApiError("INVALID_INPUT");
+    const object = await Promise.race([
+      bucket.put(key, request.body as Parameters<R2Bucket["put"]>[1], { ...options, sha256: expected }),
+      new Promise<never>((_, reject) => timeout.addEventListener("abort", () => reject(new ApiError("SUBMISSION_UNAVAILABLE")), { once: true })),
+    ]).catch(() => { throw new ApiError("SUBMISSION_UNAVAILABLE"); });
+    if (!object || object.size !== file.byte_length || object.checksums.toJSON().sha256 !== expected) {
+      throw new ApiError("SUBMISSION_UNAVAILABLE");
+    }
+    await checkPrefix(bucket, key, object.etag, file.media_type === "application/zip");
+    return { object, checksum: expected, transportStatus: "syntax_pending" as const };
+  }
+  // Older clients and unknown-length streams use one bounded buffer per transfer.
   const bytes = await readBytes(request, file.byte_length, "SUBMISSION_TOO_LARGE", timeout, true);
   let transportStatus: NonNullable<FileRow["transport_status"]> = "syntax_pending";
   if (file.media_type === "application/zip") {
@@ -58,10 +97,7 @@ async function transfer(request: Request, file: FileRow, bucket: R2Bucket, key: 
     }
     transportStatus = "json_syntax_checked";
   } else {
-    const first = bytes.find((byte) => byte !== 32 && byte !== 10 && byte !== 13 && byte !== 9);
-    if (first === undefined || !'{"[-0123456789tfn'.includes(String.fromCharCode(first))) {
-      throw new ApiError("INVALID_SUBMISSION_JSON");
-    }
+    if (!jsonStarted(bytes)) throw new ApiError("INVALID_SUBMISSION_JSON");
   }
   const checksum = createHash("sha256").update(bytes).digest("hex");
   const object = await bucket.put(key, bytes, { ...options, sha256: checksum });
