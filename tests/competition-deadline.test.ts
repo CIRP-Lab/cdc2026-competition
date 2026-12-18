@@ -24,3 +24,27 @@ test("D1 admission and finalization use the same exclusive HST boundary", () => 
     }
   } finally { db.close(); }
 });
+
+test("the official selection view retains history and selects receipts during the extension", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`
+      CREATE TABLE portal_account(login_identifier TEXT, team_id TEXT);
+      CREATE TABLE submission_batch(id TEXT, receipt_id TEXT, team_id TEXT, task TEXT, eligibility TEXT, status TEXT, finalized_at TEXT);
+      CREATE TABLE submission_settings(id INTEGER, select_latest INTEGER);
+      CREATE TABLE organizer_export(batch_ids TEXT);
+      CREATE VIEW selected_submission AS SELECT * FROM submission_batch;
+      INSERT INTO portal_account VALUES ('team-01','official'), ('team-review','review');
+      INSERT INTO submission_settings VALUES (1,1);
+      INSERT INTO submission_batch VALUES
+        ('earlier','r1','official','prediction','competition','received','2026-12-18T03:59:59.000Z'),
+        ('extension','r2','official','prediction','competition','received','2026-12-18T06:59:59.999Z'),
+        ('draft','r3','official','prediction','competition','draft',NULL),
+        ('review','r4','review','prediction','competition','received','2026-12-18T06:59:59.999Z');
+    `);
+    db.exec(await readFile(new URL("../backend/migrations/0012_review_scoring_exclusion.sql", import.meta.url), "utf8"));
+    assert.deepEqual(db.prepare("SELECT receipt_id FROM selected_submission").all().map(row => row.receipt_id), ["r2"]);
+    assert.equal(db.prepare("SELECT count(*) AS n FROM submission_batch WHERE team_id='official' AND status='received'").get()?.n, 2);
+  } finally { db.close(); }
+});

@@ -1,5 +1,7 @@
 # Phase 3.6D closed production handoff
 
+> Historical verification record. Phase 3.7C authorized the new December 17, 9 PM HST cutoff (2026-12-18T07:00:00Z). Consult the current submission operations guide for current policy.
+
 | Item | Verified value |
 |---|---|
 | Production application commit | f220fb9b1a60c7ca7641bd51217baf6f0ad62d05 |

@@ -1,6 +1,6 @@
 # Submission collection and preliminary verification
 
-Finalization closes Thursday, December 17, 2026 at **6 PM HST** (2026-12-18T04:00:00.000Z). The database must issue the receipt strictly before cutoff. Starting or completing a transfer does not reserve a receipt. See [readiness evidence](PHASE36C_READINESS.md).
+Finalization closes Thursday, December 17, 2026 at **9 PM HST** (2026-12-18T07:00:00.000Z). The database must issue the receipt strictly before cutoff. Starting or completing a transfer does not reserve a receipt. See [readiness evidence](PHASE36C_READINESS.md).
 
 ## Run preliminary checks on the authorized Mac
 
@@ -88,7 +88,7 @@ npx wrangler d1 migrations list DB --config "$cfg" --remote
 npx wrangler deploy --config "$cfg" --dry-run
 # Only for an authorized production rollout
 npx wrangler d1 migrations apply DB --config "$cfg" --remote
-npx wrangler d1 execute DB --config "$cfg" --remote --command "UPDATE submission_settings SET enabled=0, closes_at='2026-12-18T04:00:00.000Z', max_file_bytes=8388608, allow_resubmissions=0, select_latest=0, revision='$(uuidgen | tr '[:upper:]' '[:lower:]')' WHERE id=1 AND enabled=0 AND opens_at IS NULL AND max_batch_bytes>=8388608 RETURNING enabled,opens_at,closes_at,max_file_bytes,allow_resubmissions,select_latest"
+npx wrangler d1 execute DB --config "$cfg" --remote --command "UPDATE submission_settings SET enabled=0, closes_at='2026-12-18T07:00:00.000Z', max_file_bytes=8388608, allow_resubmissions=0, select_latest=0, revision='$(uuidgen | tr '[:upper:]' '[:lower:]')' WHERE id=1 AND enabled=0 AND opens_at IS NULL AND max_batch_bytes>=8388608 RETURNING enabled,opens_at,closes_at,max_file_bytes,allow_resubmissions,select_latest"
 # Stop unless exactly one row matches the intended values.
 npx wrangler deploy --config "$cfg"
 ```

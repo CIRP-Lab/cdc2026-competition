@@ -1,5 +1,7 @@
 # Phase 3.6C submission readiness · December 16 HST
 
+> Historical verification record. Phase 3.7C authorized the new December 17, 9 PM HST cutoff (2026-12-18T07:00:00Z). Consult the current submission operations guide for current policy.
+
 Production remains closed on 3312e2d (Worker 65825dad-ea14-4630-97ef-9790657af845). Candidate 4e2aebfcf69b7f4f5a0eb28e70751d6cab526a1a is staged as bd0a2e5e-687a-47a8-a35f-538f8d32f6f7. Subsequent documentation commits do not change the bundle. Follow [operator instructions](SUBMISSION_OPERATIONS.md) for runner, export, deployment and rollback.
 
 ## Decision and cutoff

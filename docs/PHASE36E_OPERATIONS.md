@@ -1,10 +1,10 @@
 # Phase 3.6E submission operations
 
-Collection opens only after the owner's signed-in production checks and explicit opening authorization. The cutoff remains December 17, 2026 at 6 PM HST (2026-12-18T04:00:00Z), exclusive at finalization. The latest successful finalized receipt per task is selected. Earlier receipts and originals remain accessible.
+Collection opens only after the owner's signed-in production checks and explicit opening authorization. The cutoff remains December 17, 2026 at 9 PM HST (2026-12-18T07:00:00Z), exclusive at finalization. The latest successful finalized receipt per task is selected. Earlier receipts and originals remain accessible.
 
 ## Owner checks before opening
 
-1. Sign in at [Production login](https://cdc2026-portal.cirp-lab.workers.dev/login/) with your existing key. In the [organizer dashboard](https://cdc2026-portal.cirp-lab.workers.dev/admin/), verify collection closed, all three task policies, 8 MiB per file, 16 MiB per batch, 64 MiB per team, resubmissions and 6 PM HST. Leave availability disabled.
+1. Sign in at [Production login](https://cdc2026-portal.cirp-lab.workers.dev/login/) with your existing key. In the [organizer dashboard](https://cdc2026-portal.cirp-lab.workers.dev/admin/), verify collection closed, all three task policies, 8 MiB per file, 16 MiB per batch, 64 MiB per team, resubmissions and 9 PM HST. Leave availability disabled.
 2. At [Organizer submissions](https://cdc2026-portal.cirp-lab.workers.dev/admin/submissions/), run one synthetic preliminary sample, select its team if appropriate, and confirm its private result leaves the official receipt list intact. Review the organizer export panel.
 3. Use a separate profile to check [Participant submissions](https://cdc2026-portal.cirp-lab.workers.dev/submit/) through your isolated test identity. Verify closed state, no organizer access and no competition dataset. Have an eligible team check its own released dataset privately.
 4. Send explicit authorization when ready to open. After opening, each team should confirm a finalized receipt in history. Test receipts are noncompetitive and excluded from scoring selection.
@@ -32,7 +32,7 @@ Enter the key at the hidden prompt. Select the team and task in **Preliminary fo
 
 ## Deadline and official evaluation checklist
 
-1. At 6 PM HST refresh participant availability and confirm closure. Close manually if needed. Check the receipt timestamps strictly precede cutoff. Record the selected official receipt ID per team and task in a private inventory. Account for missing tasks and separately reconcile any approved emergency receipts before choosing the final set.
+1. At 9 PM HST refresh participant availability and confirm closure. Close manually if needed. Check the receipt timestamps strictly precede cutoff. Record the selected official receipt ID per team and task in a private inventory. Account for missing tasks and separately reconcile any approved emergency receipts before choosing the final set.
 2. Export the selected receipts and verify original filenames, lengths and SHA-256. Preserve the raw bundles. Extract detection and tracking in separate new scratch directories through the [safe extraction procedure](SUBMISSION_OPERATIONS.md#prepare-evaluator-directories-from-verified-exports). Preserve prediction JSON as submitted.
 3. On the approved private machine use Lukas's pinned evaluator and the official test package. Set LAMBDA to the same committee-approved positive finite pixel scale for every team. Run these commands from the evaluator root after evaluation is authorized. Save stdout, stderr, exit code, version, receipt ID, split and flags separately per team/task.
 
@@ -53,7 +53,7 @@ Monitor Worker error and exceeded-CPU counts, latency, D1 queries, private R2 tr
 
 ## Participant announcement after opening
 
-> CDC 2026 submissions are open at https://cdc2026-portal.cirp-lab.workers.dev/submit/. Finalize each task before **Thursday, December 17 at 6:00 PM HST**. Each task accepts one file up to **8 MiB**.
+> CDC 2026 submissions are open at https://cdc2026-portal.cirp-lab.workers.dev/submit/. Finalize each task before **Thursday, December 17 at 9:00 PM HST**. Each task accepts one file up to **8 MiB**.
 >
 > Detection accepts one ZIP with 340 JSON files, one per image, in the six chunk directories. Tracking accepts one ZIP with six JSON files, one per chunk. Prediction accepts one JSON covering the sliding windows. For each window use only the ten observed frames to predict the next ten fish-center positions in pixels. Advance by one frame and keep windows within each chunk. The full clips are available for detection and tracking. Omitted prediction windows score zero.
 >
