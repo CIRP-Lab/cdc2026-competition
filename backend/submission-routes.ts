@@ -11,7 +11,7 @@ import {
   exportManifest, exportOutcomeInput, exportSelectionInput, exportStatus, prepareExport, readPreparedExport, reportExport, selectedBatches,
 } from "./organizer-exports";
 import { allowsFixtureStorage, closeSubmissionPolicy } from "./portal-environment";
-import { competitionDeadline, createInput, manifestInput, readSubmissionPolicy } from "./submission-policy";
+import { approvedProductionDeadline, competitionDeadline, createInput, manifestInput, readSubmissionPolicy } from "./submission-policy";
 import {
   abandonDraft, batchFiles, batchView, closeExpiredDrafts, finalizeBatch, readBatch,
   removeDraftFile, saveManifest, submissionHistory, teamDrafts,
@@ -94,7 +94,7 @@ async function submit(request: Request, env: WorkerEnv, actor: Principal, action
   // The D1 write itself compares the server clock, including during finalization.
   const production = env.PORTAL_ENV === "production";
   if (production && ["create", "add", "put", "finalize"].includes(action.kind)
-    && await db.prepare("SELECT closes_at FROM submission_settings WHERE id=1").first("closes_at") !== competitionDeadline) {
+    && !approvedProductionDeadline(await db.prepare("SELECT closes_at FROM submission_settings WHERE id=1").first("closes_at"))) {
     throw new ApiError("SUBMISSIONS_CLOSED", actor.headers);
   }
   const settingsView = (settings: Awaited<ReturnType<typeof organizerSettings>>) => collectionAccess ? settings

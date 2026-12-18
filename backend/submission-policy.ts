@@ -3,7 +3,14 @@ import { z } from "zod";
 import type { CreateSubmissionInput, SubmissionFileInput, SubmissionFormat, SubmissionPolicy } from "../src/services/submissions/contracts";
 import { ApiError } from "./http";
 
-export const competitionDeadline = "2026-12-18T04:00:00.000Z";
+export const competitionDeadline = "2026-12-18T07:00:00.000Z";
+
+// During the Worker-first deadline extension rollout, in-flight requests can
+// still see the previously approved D1 setting. The SQL window always uses
+// the persisted cutoff. Organizer updates accept only the new deadline.
+export function approvedProductionDeadline(value: unknown) {
+  return value === competitionDeadline || value === "2026-12-18T04:00:00.000Z";
+}
 export const clock = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 export const windowOpen = `s.enabled = 1 AND p.enabled = 1
   AND (s.opens_at IS NULL OR s.opens_at <= ${clock})
