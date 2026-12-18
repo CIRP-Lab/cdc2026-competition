@@ -16,6 +16,7 @@ import { AuthenticatedAccounts } from "./authenticated-accounts";
 import { competition } from "@/content/competition";
 import { AuthenticatedSubmissions } from "./authenticated-submissions";
 import { DatasetPanel } from "./dataset-panel";
+import { ResultsPanel } from "./results-panel";
 import { OrganizerDatasetsPanel } from "./organizer-datasets";
 import { OrganizerDashboard } from "./organizer-overview";
 import { OrganizerSubmissions } from "./organizer-submissions";
@@ -262,6 +263,7 @@ export function AuthenticatedPortal({ hosted }: { hosted: boolean }) {
             {path === "/admin/accounts" ? <AuthenticatedAccounts self={account.id} onError={onError} managedKeys={hosted} />
               : <>
                 {hosted && <p>Check the four competition accounts and support requests. Verify the inventory and both release times with a second reviewer before approval. Suspend downloads if anything changes.</p>}
+                <ResultsPanel />
                 <OrganizerDatasetsPanel onSessionError={onSubmissionSessionError} />
                 <OrganizerDashboard onSessionError={onSubmissionSessionError} />
               </>}

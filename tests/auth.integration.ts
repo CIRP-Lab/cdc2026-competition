@@ -300,6 +300,35 @@ test("local Wrangler, D1, R2 and the Next portal support accounts, profiles and 
   await denied(unauthorized, "PASSWORD_CHANGE_REQUIRED", 403, { client: organizer });
   const organizerPassword = newPassword();
   await change(organizer, credential("demo-organizer"), organizerPassword);
+  await t.test("organizers publish or withdraw the whole private draft with revision checks", async () => {
+    const path = "/api/admin/results";
+    const post = { method:"POST",client:organizer } as const;
+    const teams = ["0.20000001","0.20000002","0.6","0.8"].map((n,i) =>
+      ({ name:"Synthetic "+i, affiliation:"Example University", detection:n, tracking:n, prediction:n }));
+    const draft = { action:"import",data:{version:"a".repeat(40),teams} };
+    const publish = { action:"publish",revision:1 };
+    const hidden = async () => assert.deepEqual((await call("/api/results")).result,{boards:null});
+    await hidden();
+    await denied(path,"AUTHENTICATION_REQUIRED",401);
+    await denied(path,"FORBIDDEN",403,{client:team});
+    await denied(path,"FORBIDDEN",403,{...post,client:team,data:draft});
+    await denied(path,"INVALID_INPUT",400,{...post,data:{...draft,data:{...draft.data,teams:teams.slice(1)}}});
+    await call(path,{...post,data:draft});
+    await hidden();
+    await denied(path,"FORBIDDEN",403,{...post,client:team,data:publish});
+    await denied(path,"FORBIDDEN",403,{...post,origin:"https://example.org",data:publish});
+    await call(path,{...post,data:publish});
+    const {result} = await call<{boards:Record<string,{name:string;percentage:string}[]>}>("/api/results");
+    assert.deepEqual(Object.keys(result),["boards"]);
+    assert.equal(Object.keys(result.boards).length,3);
+    for (const rows of Object.values(result.boards)) {
+      assert.equal(rows.length,4);
+      assert.deepEqual(rows[2],{name:"Synthetic 1",affiliation:"Example University",rank:3,percentage:"20.0000%"});
+    }
+    await call(path,{...post,data:{action:"withdraw",revision:2}});
+    await denied(path,"INVALID_INPUT",409,{...post,data:publish});
+    await hidden();
+  });
   await t.test("sample jobs are private, leased once and independent of receipts", async () => {
     const path = "/api/admin/format-checks";
     const sample = Buffer.from("[]");

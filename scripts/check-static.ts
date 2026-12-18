@@ -124,6 +124,34 @@ async function main() {
       for (const extension of [".css", ".js", ".woff2"]) {
         assert.ok(loadedAssets.has(extension), `No loaded ${extension} file under ${basePath || "/"}`);
       }
+      let state = "private";
+      await page.route("https://cdc2026-portal.cirp-lab.workers.dev/api/results", async route => {
+        if (state === "offline") return route.abort();
+        const rows = Array.from({length:4},(_,i) => ({rank:i+1,name:"Example "+i,affiliation:"Example University",percentage:"31.2500%"}));
+        await route.fulfill({headers:{"Access-Control-Allow-Origin":"*"}, json:{boards:state==="private"?null:{detection:rows,tracking:rows,prediction:rows}}});
+      });
+      await page.goto(site+"/leaderboard/");
+      await page.getByText("Results have not been published",{exact:true}).first().waitFor();
+      state="published";
+      await page.reload();
+      for (const [width,colorScheme] of [[320,"light"],[1280,"dark"]] as const) {
+        await page.setViewportSize({width,height:800});
+        await page.emulateMedia({colorScheme});
+        for (const name of ["Detection","Tracking","Prediction"]) {
+          await page.getByRole("tab",{name}).click();
+          const table = page.getByRole("table",{name:name+" results"});
+          await table.waitFor();
+          assert.equal(await table.getByText("31.2500%").count(),4);
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+        }
+      }
+      state="offline";
+      await page.reload();
+      await page.getByRole("tabpanel").getByText(/temporarily unavailable/).waitFor();
+      assert.equal(await page.getByRole("table").count(),0);
+      state="private";
+      await page.goto(site+"/leaderboard/");
+      await page.getByText("Results have not been published",{exact:true}).first().waitFor();
       assert.deepEqual(errors, []);
       console.log(`Static pages, navigation, images, 404 and disabled demo verified at ${basePath || "/"}.`);
     } finally {

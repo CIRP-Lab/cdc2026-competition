@@ -1,3 +1,4 @@
+import { manageResults, published } from "./results";
 import type { D1Database } from "@cloudflare/workers-types";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -136,6 +137,8 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   const url = new URL(request.url);
   const { pathname: path } = url;
   const { method } = request;
+  if (method === "GET" && path === "/api/results") return published(env);
+  const results = path === "/api/admin/results" && (method === "GET" || method === "POST");
   const submissionAction = matchSubmissionRoute(method, path);
   const datasetAction = matchDatasetRoute(method, path);
   if (url.search && submissionAction?.kind !== "list") throw new ApiError("INVALID_INPUT");
@@ -181,7 +184,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   const action = accountAction.exec(path);
   const profileAction = matchProfileRoute(method, path);
   const sample = path === checksPath || path.startsWith(checksPath + "/");
-  if (!sample && !authAction && !profileAction && !submissionAction && !datasetAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
+  if (!results && !sample && !authAction && !profileAction && !submissionAction && !datasetAction && !(action && ((method === "POST" && action[2] === "reset-password") ||
     (method === "PATCH" && action[2] === "status")))) throw new ApiError("NOT_FOUND");
 
   const actor = await principal(auth, db, headers);
@@ -196,6 +199,7 @@ async function route(request: Request, env: WorkerEnv): Promise<Response> {
   if (path === "/api/auth/access-key") return json(issueAccessKey(env.AUTH_SECRET, [actor.account.id, actor.account.version]), actor.headers);
 
   requireReady(actor);
+  if (results) return manageResults(request, env, actor);
   if (sample) return formatChecks(request, env, actor);
   if (datasetAction) return handleDatasetRoute(request, env, actor, datasetAction);
   if (submissionAction) return handleSubmissionRoute(request, env, actor, submissionAction);

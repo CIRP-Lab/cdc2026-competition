@@ -110,9 +110,9 @@ export const leaderboardCopy = {
   emptyHeading: "Results have not been published",
   pending: "Official competition results will be available following organizer review.",
   emptyBody: "No scores, team names, or rankings are shown until the organizers approve them.",
-  willShow: "When published, this tab will list teams for this task with the metric columns the organizers define.",
+  willShow: "All three rankings will appear together.",
   pageContext:
-    "Detection, tracking, and prediction are evaluated separately, so each task has its own leaderboard. Metric names, scoring direction, and publication status will follow the organizers' technical specifications, which have not been released publicly.",
+    "Detection, tracking, and prediction are evaluated separately, so each task has its own leaderboard. Higher scores rank first. Percentages are rounded to four decimal places after ranking.",
 } as const;
 
 export const organizersCopy = {

@@ -1,11 +1,11 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Section, SectionHeading } from "@/components/ui/section";
-import { StatusChip } from "@/components/ui/status-chip";
+
 import { leaderboardCopy } from "@/content/site-copy";
 import type { LeaderboardDataset } from "@/types/competition";
 
-/** Results preview. States plainly that nothing is published and shows no ranking or score. */
+
 export function LeaderboardPreview({ datasets }: { datasets: readonly LeaderboardDataset[] }) {
   return (
     <Section id="results" labelledBy="leaderboard-preview-heading">
@@ -14,7 +14,7 @@ export function LeaderboardPreview({ datasets }: { datasets: readonly Leaderboar
           id="leaderboard-preview-heading"
           eyebrow={leaderboardCopy.eyebrow}
           title={leaderboardCopy.heading}
-          lead={leaderboardCopy.pending}
+          lead={process.env.CDC_STATIC_EXPORT === "true" ? "Check the leaderboard for the latest official results." : leaderboardCopy.pending}
         />
         <Link href="/leaderboard" className="btn btn-secondary">
           Open leaderboard
@@ -31,7 +31,7 @@ export function LeaderboardPreview({ datasets }: { datasets: readonly Leaderboar
             >
               <span className="text-lg font-medium">{title}</span>
               <span className="ml-auto flex items-center gap-3">
-                <StatusChip variant="pending">Awaiting organizer review</StatusChip>
+
                 <ArrowRight size={16} aria-hidden="true" />
               </span>
             </Link>
