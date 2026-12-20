@@ -14,7 +14,7 @@ export function LeaderboardPreview({ datasets }: { datasets: readonly Leaderboar
           id="leaderboard-preview-heading"
           eyebrow={leaderboardCopy.eyebrow}
           title={leaderboardCopy.heading}
-          lead={process.env.CDC_STATIC_EXPORT === "true" ? "Check the leaderboard for the latest official results." : leaderboardCopy.pending}
+          lead={process.env.CDC_RESULTS_ENDPOINT ? "Check the leaderboard for the latest official results." : leaderboardCopy.pending}
         />
         <Link href="/leaderboard" className="btn btn-secondary">
           Open leaderboard

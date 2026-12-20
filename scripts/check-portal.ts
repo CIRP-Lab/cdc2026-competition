@@ -17,5 +17,8 @@ assert.ok(auth, "Missing authenticated portal client");
 for (const route of ["login", "account", "dashboard", "submit", "admin", "admin/accounts", "admin/submissions"]) {
   assert.ok(existsSync(join(root, route, "index.html")), route);
 }
+const leaderboard = readFileSync(join(root, "leaderboard/index.html"), "utf8");
+assert.ok(leaderboard.includes("/api/results"), "Hosted leaderboard missing public results endpoint");
+assert.doesNotMatch(leaderboard, /https?:[^" ]+\/api\/results/, "Hosted results must stay same-origin");
 assert.deepEqual(readFileSync(join(root, "_headers")), readFileSync("backend/portal-headers"));
 console.log("Verified portal routes, header file and hosted client inventory.");

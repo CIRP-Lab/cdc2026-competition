@@ -32,7 +32,7 @@ export default async function LeaderboardPage() {
       <div className="tone-navy py-12 md:py-16">
         <div className="container-page grid gap-10 lg:grid-cols-12 lg:gap-14">
           <div className="lg:col-span-8">
-            <LiveResults items={items} endpoint={process.env.CDC_STATIC_EXPORT === "true" ? "https://cdc2026-portal.cirp-lab.workers.dev/api/results" : undefined} />
+            <LiveResults items={items} endpoint={process.env.CDC_RESULTS_ENDPOINT} />
           </div>
           <aside aria-labelledby="about-results" className="self-start lg:col-span-4">
             <h2 id="about-results" className="eyebrow">About these results</h2>
